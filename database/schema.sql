@@ -30,3 +30,16 @@ CREATE TABLE IF NOT EXISTS transactions (
     FOREIGN KEY (book_id) REFERENCES books(book_id),
     FOREIGN KEY (member_id) REFERENCES members(member_id)
 );
+
+CREATE TABLE IF NOT EXISTS stakeholders (
+    stakeholder_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    full_name TEXT NOT NULL,
+    email TEXT,
+    contact_number TEXT,
+    address TEXT,
+    stakeholder_type TEXT NOT NULL,
+    registration_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    notes TEXT,
+    member_id INTEGER,
+    FOREIGN KEY (member_id) REFERENCES members(member_id) ON DELETE SET NULL
+);

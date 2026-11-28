@@ -8,6 +8,7 @@ from views.books import BooksView
 from views.members import MembersView
 from views.transactions import IssueBookView, ReturnBookView
 from views.reports import ReportsView
+from views.stakeholders import StakeholdersView
 
 ctk.set_appearance_mode("Dark")
 ctk.set_default_color_theme("green")
@@ -36,9 +37,9 @@ class MainApplication(ctk.CTk):
         self.grid_columnconfigure(1, weight=1)
 
         # Create sidebar (Top/Sidebar Navigation Bar)
-        self.sidebar_frame = ctk.CTkFrame(self, width=220, corner_radius=0)
+        self.sidebar_frame = ctk.CTkFrame(self, width=235, corner_radius=0)
         self.sidebar_frame.grid(row=0, column=0, sticky="nsew")
-        self.sidebar_frame.grid_rowconfigure(9, weight=1)  # Push version label to bottom
+        self.sidebar_frame.grid_rowconfigure(10, weight=1)  # Push version label to bottom
 
         # Sidebar logo
         self.logo_label = ctk.CTkLabel(
@@ -67,7 +68,8 @@ class MainApplication(ctk.CTk):
             "Members": MembersView,
             "IssueBook": IssueBookView,
             "ReturnBook": ReturnBookView,
-            "Reports": ReportsView
+            "Reports": ReportsView,
+            "Stakeholders": StakeholdersView
         })
 
         self.nav_buttons = {}
@@ -81,7 +83,7 @@ class MainApplication(ctk.CTk):
             hover_color=("gray70", "gray30"),
             anchor="w", font=ctk.CTkFont(size=12)
         )
-        btn_help.grid(row=8, column=0, padx=10, pady=(15, 5), sticky="ew")
+        btn_help.grid(row=9, column=0, padx=10, pady=(15, 5), sticky="ew")
 
         # Version label at bottom of sidebar
         ctk.CTkLabel(
@@ -89,7 +91,7 @@ class MainApplication(ctk.CTk):
             text="v1.0  |  SQLite  |  TQM Q14",
             font=ctk.CTkFont(size=10),
             text_color="gray50"
-        ).grid(row=10, column=0, padx=10, pady=(0, 10))
+        ).grid(row=11, column=0, padx=10, pady=(0, 10))
 
         # Start at Home/Dashboard
         self.nav_controller.navigate_home()
@@ -101,7 +103,8 @@ class MainApplication(ctk.CTk):
             ("👥  Members", "Members"),
             ("➕  Issue Book", "IssueBook"),
             ("↩️  Return Book", "ReturnBook"),
-            ("📊  Reports", "Reports")
+            ("📊  Reports", "Reports"),
+            ("🤝  Stakeholder Management", "Stakeholders")
         ]
 
         for i, (text, view_name) in enumerate(buttons):
@@ -162,8 +165,9 @@ class MainApplication(ctk.CTk):
             ("Ctrl + I", "Open Issue Book"),
             ("Ctrl + R", "Open Return Book"),
             ("Ctrl + P", "Open Reports & Analytics"),
-            ("Ctrl + F", "Focus Search Bar (Books / Members)"),
-            ("Ctrl + N", "Open Add Form (Book / Member)"),
+            ("Ctrl + S", "Open Stakeholder Management"),
+            ("Ctrl + F", "Focus Search Bar (Books / Members / Return / Stakeholders)"),
+            ("Ctrl + N", "Open Add Form (Book / Member / Stakeholder)"),
             ("Esc", "Close Dialog / Return to Dashboard"),
         ]
 

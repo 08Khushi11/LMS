@@ -13,10 +13,10 @@
 3. The dashboard will appear as the default screen with live statistics (Total Books, Members, Issued, Overdue).
 
 ## Navigation Guide
-- **Sidebar:** Access any core module (Dashboard, Books, Members, Issue Book, Return Book, Reports).
+- **Sidebar:** Access any core module (Dashboard, Books, Members, Issue Book, Return Book, Reports, Stakeholder Management).
 - **Shortcuts & Help:** Click the `⌨️ Shortcuts & Help` button in the sidebar to review all keyboard shortcuts.
 - **Breadcrumbs:** Click `🏠 Home` or any intermediate crumb in the top bar to jump back in the hierarchy.
-- **Dashboard Tiles:** Click any of the 10 interactive tiles (e.g., "➕ Add New Book", "📤 Issue Book") to open that operation directly.
+- **Dashboard Tiles:** Click any of the 4 stat tiles or 7 Quick Action tiles (e.g., "➕ Add New Book", "📤 Issue Book", "🤝 Stakeholder Management") to open that operation directly.
 
 ## Keyboard Shortcuts
 - `Ctrl + D`: Open Dashboard (Home)
@@ -25,8 +25,9 @@
 - `Ctrl + I`: Open Issue Book view
 - `Ctrl + R`: Open Return Book view
 - `Ctrl + P`: Open Reports & Analytics view
-- `Ctrl + F`: Focus on the search field (in Books or Members views)
-- `Ctrl + N`: Open the Add New Book/Member dialog (in their respective views)
+- `Ctrl + S`: Open Stakeholder Management view
+- `Ctrl + F`: Focus on the search field (in Books, Members, Return Book, or Stakeholders views)
+- `Ctrl + N`: Open the Add New Book/Member/Stakeholder dialog (in their respective views)
 - `Esc`: Close open modal dialogs or return to Dashboard
 
 ## Enhanced Book Issue Operations
@@ -74,4 +75,5 @@ The Book Issue module features real-time search, autocomplete, and live availabi
 - **Register Member:** Go to Members (`Ctrl + M`) -> Click `+ Register Member` (`Ctrl + N`) -> Fill details -> Register.
 - **Edit Member:** Go to Members -> Click `Edit` next to any member -> Update fields -> Save Changes.
 - **Delete Member:** Go to Members -> Click `Delete` (safeguarded: cannot delete if member has active or overdue loans).
+- **Stakeholder Management:** Go to Stakeholders (`Ctrl + S`) -> View summary cards, filter by role (`Admin`, `Librarian`, `Student`, `Faculty`, `Library Staff`, `Supplier`, `Other`), or press `Ctrl + N` to add/edit stakeholders.
 - **Reports:** Go to Reports (`Ctrl + P`) to view real-time graphical status charts of library operations.

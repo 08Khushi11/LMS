@@ -981,7 +981,7 @@ class ReturnBookView(ctk.CTkFrame):
         )
         self.search_entry = ctk.CTkEntry(
             ctrl_frame, width=280, height=34,
-            placeholder_text="Search by Member Name or Book Title..."
+            placeholder_text="Search by Member Name or Book Title... (Ctrl+F)"
         )
         self.search_entry.pack(side="left", padx=(0, 8), pady=12)
         self.search_entry.bind("<Return>", lambda e: self.load_active_transactions())
@@ -1038,6 +1038,12 @@ class ReturnBookView(ctk.CTkFrame):
 
         self.load_active_transactions()
 
+    def focus_search(self):
+        """Focus the active transactions search box."""
+        if self.winfo_exists() and hasattr(self, "search_entry") and self.search_entry.winfo_exists():
+            self.search_entry.focus_set()
+            self.search_entry.select_range(0, "end")
+
     def _reset_search(self):
         self.search_entry.delete(0, 'end')
         self.load_active_transactions()
@@ -1071,7 +1077,7 @@ class ReturnBookView(ctk.CTkFrame):
             messagebox.showerror("System Error", str(e))
 
     def load_active_transactions(self):
-        if not self.winfo_exists() or not self.table_frame.winfo_children:
+        if not self.winfo_exists() or not self.table_frame.winfo_exists():
             return
         for widget in self.table_frame.winfo_children():
             widget.destroy()

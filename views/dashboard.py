@@ -37,6 +37,7 @@ class DashboardView(ctk.CTkFrame):
         self.create_action_tile(actions_frame, "📥 Return Book", "ReturnBook", 1, 3)
         self.create_action_tile(actions_frame, "📖 View All Books", "Books", 2, 0)
         self.create_action_tile(actions_frame, "📊 Reports & Analytics", "Reports", 2, 1)
+        self.create_action_tile(actions_frame, "🤝 Stakeholder Management", "Stakeholders", 2, 2)
 
         # Load stats
         self.refresh_stats()

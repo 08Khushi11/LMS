@@ -82,6 +82,8 @@ class NavigationController:
         self.root.bind('<Control-R>', lambda e: self.navigate('ReturnBook'))
         self.root.bind('<Control-p>', lambda e: self.navigate('Reports'))
         self.root.bind('<Control-P>', lambda e: self.navigate('Reports'))
+        self.root.bind('<Control-s>', lambda e: self.navigate('Stakeholders'))
+        self.root.bind('<Control-S>', lambda e: self.navigate('Stakeholders'))
 
         def _handle_search(e=None):
             if hasattr(self.current_frame, 'focus_search'):

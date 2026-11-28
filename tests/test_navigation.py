@@ -5,30 +5,12 @@ from views.books import BooksView
 from views.members import MembersView
 from views.dashboard import DashboardView
 from views.transactions import IssueBookView, ReturnBookView
+from views.stakeholders import StakeholdersView
 
 class DummyView(ctk.CTkFrame):
     def __init__(self, master, nav_controller, **kwargs):
         super().__init__(master, **kwargs)
         self.nav_controller = nav_controller
-
-class DummyRoot(ctk.CTk):
-    def __init__(self):
-        super().__init__()
-        self.withdraw()  # Do not render on screen during tests
-        self.main_content_frame = ctk.CTkFrame(self)
-        self.active_sidebar = None
-        
-    def update_sidebar_active(self, view_name):
-        self.active_sidebar = view_name
-
-@pytest.fixture(scope="module")
-def app_root():
-    root = DummyRoot()
-    yield root
-    try:
-        root.destroy()
-    except Exception:
-        pass
 
 def test_navigation_controller(app_root):
     nav = NavigationController(app_root)
@@ -69,10 +51,11 @@ def test_real_views_instantiation_no_blank_screen(app_root):
         "Books": BooksView,
         "Members": MembersView,
         "IssueBook": IssueBookView,
-        "ReturnBook": ReturnBookView
+        "ReturnBook": ReturnBookView,
+        "Stakeholders": StakeholdersView
     })
 
-    views = ["Dashboard", "Books", "Members", "IssueBook", "ReturnBook"]
+    views = ["Dashboard", "Books", "Members", "IssueBook", "ReturnBook", "Stakeholders"]
     for v in views:
         nav.navigate(v)
         app_root.update()
@@ -91,6 +74,14 @@ def test_real_views_instantiation_no_blank_screen(app_root):
     nav.navigate("Members")
     app_root.update()
     assert isinstance(nav.current_frame, MembersView)
+    assert hasattr(nav.current_frame, 'focus_search')
+    assert hasattr(nav.current_frame, 'open_add_dialog')
+    nav.current_frame.focus_search()
+
+    # Verify StakeholdersView methods
+    nav.navigate("Stakeholders")
+    app_root.update()
+    assert isinstance(nav.current_frame, StakeholdersView)
     assert hasattr(nav.current_frame, 'focus_search')
     assert hasattr(nav.current_frame, 'open_add_dialog')
     nav.current_frame.focus_search()
