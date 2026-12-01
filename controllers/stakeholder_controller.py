@@ -1,5 +1,6 @@
 import re
 from database.db_connection import fetch_all, fetch_one, execute_write
+from services.audit_service import AuditService
 
 
 class StakeholderController:
@@ -81,10 +82,15 @@ class StakeholderController:
             )
             VALUES (?, ?, ?, ?, ?, ?, ?)
         """
-        return execute_write(
+        new_id = execute_write(
             query,
             (full_name, email, contact_number, address, stakeholder_type, notes, member_id),
         )
+        AuditService.log_action(
+            "ADD_STAKEHOLDER", "stakeholder", new_id,
+            f"Added {stakeholder_type} '{full_name}'"
+        )
+        return new_id
 
     @staticmethod
     def update_stakeholder(
@@ -140,6 +146,7 @@ class StakeholderController:
             raise ValueError(f"Stakeholder #{sid} not found.")
 
         execute_write("DELETE FROM stakeholders WHERE stakeholder_id = ?", (sid,))
+        AuditService.log_action("DELETE_STAKEHOLDER", "stakeholder", sid, "Deleted stakeholder")
 
     @staticmethod
     def search_and_filter_stakeholders(query_text="", role_filter="All Roles"):

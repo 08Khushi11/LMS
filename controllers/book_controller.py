@@ -1,10 +1,16 @@
-import sqlite3
-from database.db_connection import fetch_all, fetch_one, execute_write, get_db
+from database.db_connection import fetch_all, fetch_one, execute_write
+from services.audit_service import AuditService
+
 
 class BookController:
     @staticmethod
-    def get_all_books():
-        books = fetch_all("SELECT * FROM books ORDER BY created_at DESC")
+    def get_all_books(institution_id=1, limit=None, offset=0):
+        sql = "SELECT * FROM books WHERE institution_id = ? AND is_archived = 0 ORDER BY created_at DESC, book_id DESC"
+        params = [int(institution_id)]
+        if limit is not None:
+            sql += " LIMIT ? OFFSET ?"
+            params.extend([int(limit), int(offset)])
+        books = fetch_all(sql, tuple(params))
         for b in books:
             b['issued_copies'] = max(0, b['total_copies'] - b['available_copies'])
         return books
@@ -15,7 +21,7 @@ class BookController:
             bid = int(book_id)
         except (ValueError, TypeError):
             return None
-        book = fetch_one("SELECT * FROM books WHERE book_id = ?", (bid,))
+        book = fetch_one("SELECT * FROM books WHERE book_id = ? AND is_archived = 0", (bid,))
         if book:
             book['issued_copies'] = max(0, book['total_copies'] - book['available_copies'])
         return book
@@ -25,47 +31,60 @@ class BookController:
         clean = str(title).strip()
         if not clean:
             return None
-        book = fetch_one("SELECT * FROM books WHERE LOWER(title) = LOWER(?) LIMIT 1", (clean,))
+        book = fetch_one(
+            "SELECT * FROM books WHERE LOWER(title) = LOWER(?) AND is_archived = 0 LIMIT 1",
+            (clean,),
+        )
         if not book:
-            # Try fuzzy/partial match
-            book = fetch_one("SELECT * FROM books WHERE title LIKE ? LIMIT 1", (f"%{clean}%",))
+            book = fetch_one(
+                "SELECT * FROM books WHERE title LIKE ? AND is_archived = 0 LIMIT 1",
+                (f"%{clean}%",),
+            )
         if book:
             book['issued_copies'] = max(0, book['total_copies'] - book['available_copies'])
         return book
 
     @staticmethod
-    def search_books_autocomplete(query_text, limit=15):
+    def search_books_autocomplete(query_text, limit=15, institution_id=1):
         clean = str(query_text).strip()
         if not clean:
-            books = fetch_all("SELECT * FROM books ORDER BY title ASC LIMIT ?", (limit,))
+            books = fetch_all(
+                "SELECT * FROM books WHERE institution_id = ? AND is_archived = 0 ORDER BY title ASC LIMIT ?",
+                (int(institution_id), limit),
+            )
         else:
             like = f"%{clean}%"
-            # Allow searching by title, author, isbn, or book_id
             try:
                 bid = int(clean)
             except ValueError:
                 bid = -1
             query = """
-                SELECT * FROM books 
-                WHERE title LIKE ? OR author LIKE ? OR isbn LIKE ? OR category LIKE ? OR book_id = ?
-                ORDER BY 
+                SELECT * FROM books
+                WHERE institution_id = ? AND is_archived = 0
+                  AND (title LIKE ? OR author LIKE ? OR isbn LIKE ? OR category LIKE ? OR rack_location LIKE ? OR book_id = ?)
+                ORDER BY
                     CASE WHEN LOWER(title) LIKE LOWER(?) THEN 1 ELSE 2 END,
                     title ASC
                 LIMIT ?
             """
-            books = fetch_all(query, (like, like, like, like, bid, f"{clean}%", limit))
+            books = fetch_all(query, (int(institution_id), like, like, like, like, like, bid, f"{clean}%", limit))
 
         for b in books:
             b['issued_copies'] = max(0, b['total_copies'] - b['available_copies'])
         return books
 
     @staticmethod
-    def add_book(isbn, title, author, category="", publisher="", total_copies=1):
+    def add_book(
+        isbn, title, author, category="", publisher="", total_copies=1,
+        rack_location="", edition="", publication_year=None, institution_id=1, branch_id=1, actor_username="system"
+    ):
         isbn = str(isbn).strip() if isbn else ""
         title = str(title).strip() if title else ""
         author = str(author).strip() if author else ""
         category = str(category).strip() if category else ""
         publisher = str(publisher).strip() if publisher else ""
+        rack_location = str(rack_location).strip() if rack_location else ""
+        edition = str(edition).strip() if edition else ""
 
         if not isbn:
             raise ValueError("ISBN is required.")
@@ -82,18 +101,35 @@ class BookController:
         if total_copies < 0:
             raise ValueError("Total copies cannot be negative.")
 
-        existing = fetch_one("SELECT book_id FROM books WHERE isbn = ?", (isbn,))
+        existing = fetch_one("SELECT book_id, is_archived FROM books WHERE isbn = ?", (isbn,))
         if existing:
             raise ValueError(f"A book with ISBN '{isbn}' already exists.")
 
         query = """
-            INSERT INTO books (isbn, title, author, category, publisher, total_copies, available_copies)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO books (
+                institution_id, branch_id, isbn, title, author, category, publisher,
+                rack_location, edition, publication_year, total_copies, available_copies
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """
-        return execute_write(query, (isbn, title, author, category, publisher, total_copies, total_copies))
+        new_id = execute_write(
+            query,
+            (
+                int(institution_id), int(branch_id), isbn, title, author, category, publisher,
+                rack_location, edition, publication_year, total_copies, total_copies,
+            ),
+        )
+        AuditService.log_action(
+            "ADD_BOOK", "book", new_id, f"Added '{title}' (ISBN {isbn}, copies={total_copies})",
+            username=actor_username, institution_id=institution_id,
+        )
+        return new_id
 
     @staticmethod
-    def update_book(book_id, isbn, title, author, category="", publisher="", total_copies=1):
+    def update_book(
+        book_id, isbn, title, author, category="", publisher="", total_copies=1,
+        rack_location=None, edition=None, publication_year=None, actor_username="system"
+    ):
         isbn = str(isbn).strip() if isbn else ""
         title = str(title).strip() if title else ""
         author = str(author).strip() if author else ""
@@ -115,11 +151,10 @@ class BookController:
         if total_copies < 0:
             raise ValueError("Total copies cannot be negative.")
 
-        row = fetch_one("SELECT total_copies, available_copies FROM books WHERE book_id = ?", (book_id,))
+        row = fetch_one("SELECT * FROM books WHERE book_id = ? AND is_archived = 0", (book_id,))
         if not row:
             raise ValueError("Book not found.")
 
-        # Check for duplicate ISBN on another book
         dup = fetch_one("SELECT book_id FROM books WHERE isbn = ? AND book_id != ?", (isbn, book_id))
         if dup:
             raise ValueError(f"Another book with ISBN '{isbn}' already exists.")
@@ -131,32 +166,67 @@ class BookController:
         if new_available < 0:
             raise ValueError(f"Cannot reduce total copies below currently issued copies ({issued}).")
 
+        rack = row.get("rack_location", "") if rack_location is None else str(rack_location).strip()
+        ed = row.get("edition", "") if edition is None else str(edition).strip()
+        yr = row.get("publication_year") if publication_year is None else publication_year
+
         query = """
             UPDATE books SET
-            isbn = ?, title = ?, author = ?, category = ?, publisher = ?, total_copies = ?, available_copies = ?
+            isbn = ?, title = ?, author = ?, category = ?, publisher = ?,
+            rack_location = ?, edition = ?, publication_year = ?,
+            total_copies = ?, available_copies = ?, updated_at = CURRENT_TIMESTAMP
             WHERE book_id = ?
         """
-        execute_write(query, (isbn, title, author, category, publisher, total_copies, new_available, book_id))
+        execute_write(query, (isbn, title, author, category, publisher, rack, ed, yr, total_copies, new_available, book_id))
+        AuditService.log_action(
+            "UPDATE_BOOK", "book", book_id, f"Updated '{title}' (copies={total_copies})",
+            username=actor_username, institution_id=row.get("institution_id", 1),
+        )
 
     @staticmethod
-    def search_books(query_text):
+    def search_books(query_text, institution_id=1):
         query = """
-            SELECT * FROM books 
-            WHERE title LIKE ? OR author LIKE ? OR isbn LIKE ? OR category LIKE ?
-            ORDER BY created_at DESC
+            SELECT * FROM books
+            WHERE institution_id = ? AND is_archived = 0
+              AND (title LIKE ? OR author LIKE ? OR isbn LIKE ? OR category LIKE ? OR rack_location LIKE ?)
+            ORDER BY created_at DESC, book_id DESC
         """
         like_text = f"%{str(query_text).strip()}%"
-        books = fetch_all(query, (like_text, like_text, like_text, like_text))
+        books = fetch_all(query, (int(institution_id), like_text, like_text, like_text, like_text, like_text))
         for b in books:
             b['issued_copies'] = max(0, b['total_copies'] - b['available_copies'])
         return books
 
     @staticmethod
-    def delete_book(book_id):
-        row = fetch_one("SELECT total_copies, available_copies FROM books WHERE book_id = ?", (book_id,))
+    def delete_book(book_id, actor_username="system"):
+        row = fetch_one("SELECT * FROM books WHERE book_id = ? AND is_archived = 0", (book_id,))
         if not row:
             raise ValueError("Book not found.")
         if row['total_copies'] != row['available_copies']:
             raise ValueError("Cannot delete book while copies are currently issued.")
 
-        execute_write("DELETE FROM books WHERE book_id = ?", (book_id,))
+        active_txns = fetch_one(
+            "SELECT COUNT(*) AS count FROM transactions WHERE book_id = ? AND status IN ('Issued', 'Overdue')",
+            (book_id,),
+        )
+        if active_txns and active_txns['count'] > 0:
+            raise ValueError("Cannot delete book while copies are currently issued.")
+
+        history = fetch_one("SELECT COUNT(*) AS count FROM transactions WHERE book_id = ?", (book_id,))
+        if history and history['count'] > 0:
+            # Soft-archive preserves audit & historical circulation integrity without FK crash
+            archived_isbn = f"{row['isbn']}__ARCH_{book_id}"
+            execute_write(
+                "UPDATE books SET is_archived = 1, isbn = ?, updated_at = CURRENT_TIMESTAMP WHERE book_id = ?",
+                (archived_isbn, book_id),
+            )
+            AuditService.log_action(
+                "ARCHIVE_BOOK", "book", book_id, f"Soft-archived '{row['title']}' (has historical transactions)",
+                username=actor_username, institution_id=row.get("institution_id", 1),
+            )
+        else:
+            execute_write("DELETE FROM books WHERE book_id = ?", (book_id,))
+            AuditService.log_action(
+                "DELETE_BOOK", "book", book_id, f"Deleted '{row['title']}'",
+                username=actor_username, institution_id=row.get("institution_id", 1),
+            )

@@ -1,6 +1,7 @@
 import customtkinter as ctk
-from views.components import BreadcrumbHeader
-from controllers.member_controller import MemberController
+from views.components import BreadcrumbHeader, make_modal_dialog
+from controllers.member_controller import MemberController, MEMBERSHIP_TIERS
+from controllers.transaction_controller import TransactionController
 import tkinter.messagebox as messagebox
 
 
@@ -154,57 +155,64 @@ class MembersView(ctk.CTkFrame):
             btn_cell.grid(row=0, column=5, padx=6, pady=4, sticky="e")
 
             ctk.CTkButton(
-                btn_cell, text="Edit", width=60, height=28,
+                btn_cell, text="History", width=62, height=28,
+                fg_color="#2c6e63", hover_color="#1d4c44",
+                font=ctk.CTkFont(size=12),
+                command=lambda m=member: self.show_member_history_dialog(m)
+            ).pack(side="left", padx=(0, 4))
+
+            ctk.CTkButton(
+                btn_cell, text="Edit", width=55, height=28,
                 fg_color="#1f538d", hover_color="#14375e",
                 font=ctk.CTkFont(size=12),
                 command=lambda m=member: self.show_edit_member_dialog(m)
             ).pack(side="left", padx=(0, 4))
 
             ctk.CTkButton(
-                btn_cell, text="Delete", width=60, height=28,
+                btn_cell, text="Delete", width=58, height=28,
                 fg_color="#c23b22", hover_color="#8b2512",
                 font=ctk.CTkFont(size=12),
                 command=lambda m=member: self.delete_member(m["member_id"])
             ).pack(side="left")
 
-    def _make_dialog(self, title, geometry="460x460"):
-        """Creates a properly sized, centered, modal CTkToplevel."""
-        dialog = ctk.CTkToplevel(self)
-        dialog.title(title)
-        dialog.resizable(False, False)
-        dialog.transient(self.winfo_toplevel())
+    def _make_dialog(self, title, geometry="460x520"):
+        return make_modal_dialog(self, title, geometry)
 
-        dialog.update_idletasks()
-        try:
-            pw = self.winfo_toplevel().winfo_x()
-            py = self.winfo_toplevel().winfo_y()
-            pw2 = self.winfo_toplevel().winfo_width()
-            py2 = self.winfo_toplevel().winfo_height()
-            w, h = map(int, geometry.split("x"))
-            x = max(10, pw + (pw2 - w) // 2)
-            y = max(10, py + (py2 - h) // 2)
-            dialog.geometry(f"{w}x{h}+{x}+{y}")
-        except Exception:
-            dialog.geometry(geometry)
+    def show_member_history_dialog(self, member):
+        dialog = self._make_dialog(f"Loan History — {member.get('full_name', '')}", "600x440")
+        ctk.CTkLabel(
+            dialog,
+            text=f"📋 Loan History: {member.get('full_name')} ({member.get('membership_tier', 'Student')} • {member.get('account_status', 'Active')})",
+            font=ctk.CTkFont(size=15, weight="bold")
+        ).pack(pady=(16, 8), padx=20, anchor="w")
 
-        def _safe_grab():
-            try:
-                if dialog.winfo_exists():
-                    dialog.grab_set()
-            except Exception:
-                pass
+        scroll = ctk.CTkScrollableFrame(dialog, fg_color="transparent")
+        scroll.pack(fill="both", expand=True, padx=16, pady=(0, 12))
 
-        dialog.after(150, _safe_grab)
-        dialog.bind("<Escape>", lambda e: dialog.destroy())
-        return dialog
+        history = TransactionController.get_member_loan_history(member["member_id"])
+        if not history:
+            ctk.CTkLabel(scroll, text="No past or active loan transactions for this member.", text_color="gray60").pack(pady=30)
+        else:
+            for item in history:
+                row = ctk.CTkFrame(scroll, fg_color=("gray90", "gray20"), corner_radius=6)
+                row.pack(fill="x", pady=3)
+                ret = str(item.get("return_date") or "-")[:10]
+                txt = (
+                    f"#{item['transaction_id']}  |  {item['title'][:32]}  |  "
+                    f"Issued: {str(item['issue_date'])[:10]}  |  Due: {str(item['due_date'])[:10]}  |  "
+                    f"Returned: {ret}  |  [{item['status']}]"
+                )
+                ctk.CTkLabel(row, text=txt, font=ctk.CTkFont(size=11), anchor="w").pack(fill="x", padx=10, pady=6)
+
+        ctk.CTkButton(dialog, text="Close", width=110, command=dialog.destroy).pack(pady=(0, 14))
 
     def show_add_member_dialog(self):
-        dialog = self._make_dialog("Register New Member", "460x460")
+        dialog = self._make_dialog("Register New Member", "460x530")
 
         ctk.CTkLabel(
             dialog, text="Register New Member",
             font=ctk.CTkFont(size=18, weight="bold")
-        ).pack(pady=(20, 15))
+        ).pack(pady=(20, 12))
 
         fields = [
             ("Full Name *", "full_name", ""),
@@ -216,13 +224,21 @@ class MembersView(ctk.CTkFrame):
         entries = {}
         for label, key, default in fields:
             ctk.CTkLabel(dialog, text=label, anchor="w", font=ctk.CTkFont(size=12)).pack(
-                fill="x", padx=30, pady=(6, 0)
+                fill="x", padx=30, pady=(5, 0)
             )
             entry = ctk.CTkEntry(dialog, width=380, height=34)
             if default:
                 entry.insert(0, default)
             entry.pack(padx=30, pady=(2, 0))
             entries[key] = entry
+
+        ctk.CTkLabel(dialog, text="Membership Tier", anchor="w", font=ctk.CTkFont(size=12)).pack(
+            fill="x", padx=30, pady=(5, 0)
+        )
+        tier_var = ctk.StringVar(value="Student")
+        ctk.CTkOptionMenu(dialog, variable=tier_var, values=list(MEMBERSHIP_TIERS.keys()), width=380, height=34).pack(
+            padx=30, pady=(2, 0)
+        )
 
         def _focus_first():
             try:
@@ -239,6 +255,7 @@ class MembersView(ctk.CTkFrame):
                     entries["email"].get(),
                     entries["phone"].get(),
                     entries["address"].get(),
+                    membership_tier=tier_var.get(),
                 )
                 dialog.destroy()
                 self.load_members()
@@ -251,17 +268,17 @@ class MembersView(ctk.CTkFrame):
             dialog, text="Register Member", command=save,
             fg_color="#2fa572", hover_color="#238158",
             height=40, font=ctk.CTkFont(size=14, weight="bold")
-        ).pack(pady=20, padx=30, fill="x")
+        ).pack(pady=18, padx=30, fill="x")
         dialog.bind("<Return>", save)
 
     def show_edit_member_dialog(self, member):
-        dialog = self._make_dialog(f"Edit Member  (ID: {member['member_id']})", "460x460")
+        dialog = self._make_dialog(f"Edit Member  (ID: {member['member_id']})", "460x530")
 
         ctk.CTkLabel(
             dialog, text=f"Edit Member — {member.get('full_name', '')}",
             font=ctk.CTkFont(size=16, weight="bold"),
             wraplength=400
-        ).pack(pady=(20, 15))
+        ).pack(pady=(20, 12))
 
         fields = [
             ("Full Name *", "full_name", member.get("full_name", "") or ""),
@@ -273,12 +290,21 @@ class MembersView(ctk.CTkFrame):
         entries = {}
         for label, key, default in fields:
             ctk.CTkLabel(dialog, text=label, anchor="w", font=ctk.CTkFont(size=12)).pack(
-                fill="x", padx=30, pady=(6, 0)
+                fill="x", padx=30, pady=(5, 0)
             )
             entry = ctk.CTkEntry(dialog, width=380, height=34)
             entry.insert(0, default)
             entry.pack(padx=30, pady=(2, 0))
             entries[key] = entry
+
+        ctk.CTkLabel(dialog, text="Membership Tier", anchor="w", font=ctk.CTkFont(size=12)).pack(
+            fill="x", padx=30, pady=(5, 0)
+        )
+        cur_tier = member.get("membership_tier") if member.get("membership_tier") in MEMBERSHIP_TIERS else "Student"
+        tier_var = ctk.StringVar(value=cur_tier)
+        ctk.CTkOptionMenu(dialog, variable=tier_var, values=list(MEMBERSHIP_TIERS.keys()), width=380, height=34).pack(
+            padx=30, pady=(2, 0)
+        )
 
         def _focus_first():
             try:
@@ -296,6 +322,7 @@ class MembersView(ctk.CTkFrame):
                     entries["email"].get(),
                     entries["phone"].get(),
                     entries["address"].get(),
+                    membership_tier=tier_var.get(),
                 )
                 dialog.destroy()
                 self.load_members()
@@ -308,7 +335,7 @@ class MembersView(ctk.CTkFrame):
             dialog, text="Update Member", command=save_changes,
             fg_color="#1f538d", hover_color="#14375e",
             height=40, font=ctk.CTkFont(size=14, weight="bold")
-        ).pack(pady=20, padx=30, fill="x")
+        ).pack(pady=18, padx=30, fill="x")
         dialog.bind("<Return>", save_changes)
 
     def delete_member(self, member_id):

@@ -1,0 +1,16 @@
+services:
+  lms-pro:
+    build: .
+    container_name: lms-pro-saas
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env.example
+    volumes:
+      - lms_data:/app/backups
+      - lms_logs:/app/logs
+    restart: unless-stopped
+
+volumes:
+  lms_data:
+  lms_logs:

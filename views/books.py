@@ -1,6 +1,8 @@
 import customtkinter as ctk
-from views.components import BreadcrumbHeader
+from tkinter import filedialog
+from views.components import BreadcrumbHeader, make_modal_dialog
 from controllers.book_controller import BookController
+from services.import_export_service import ImportExportService
 import tkinter.messagebox as messagebox
 
 
@@ -31,6 +33,13 @@ class BooksView(ctk.CTkFrame):
             fg_color="#2fa572", hover_color="#238158",
             font=ctk.CTkFont(size=13, weight="bold"), height=36
         ).pack(side="right", padx=(10, 0))
+
+        ctk.CTkButton(
+            header, text="📤 Export CSV",
+            command=self.export_books_csv,
+            fg_color="#1f538d", hover_color="#14375e",
+            font=ctk.CTkFont(size=12, weight="bold"), height=36, width=110
+        ).pack(side="right")
 
         # Search bar
         search_frame = ctk.CTkFrame(self, fg_color="transparent")
@@ -167,45 +176,33 @@ class BooksView(ctk.CTkFrame):
                 command=lambda b=book: self.delete_book(b['book_id'])
             ).pack(side="left")
 
-    def _make_dialog(self, title, geometry="460x560"):
-        """Creates a properly sized, centered, modal CTkToplevel."""
-        dialog = ctk.CTkToplevel(self)
-        dialog.title(title)
-        dialog.resizable(False, False)
-        dialog.transient(self.winfo_toplevel())
-
-        dialog.update_idletasks()
+    def export_books_csv(self):
+        path = filedialog.asksaveasfilename(
+            defaultextension=".csv",
+            filetypes=[("CSV files", "*.csv")],
+            initialfile="library_books_export.csv",
+            title="Export Book Catalog to CSV"
+        )
+        if not path:
+            return
         try:
-            pw = self.winfo_toplevel().winfo_x()
-            py = self.winfo_toplevel().winfo_y()
-            pw2 = self.winfo_toplevel().winfo_width()
-            py2 = self.winfo_toplevel().winfo_height()
-            w = int(geometry.split("x")[0])
-            h = int(geometry.split("x")[1])
-            x = max(10, pw + (pw2 - w) // 2)
-            y = max(10, py + (py2 - h) // 2)
-            dialog.geometry(f"{w}x{h}+{x}+{y}")
-        except Exception:
-            dialog.geometry(geometry)
+            csv_content = ImportExportService.export_books_csv()
+            with open(path, "w", encoding="utf-8", newline="") as f:
+                f.write(csv_content)
+            messagebox.showinfo("Export Complete", f"Catalog exported successfully to:\n{path}")
+        except Exception as e:
+            messagebox.showerror("Export Error", str(e))
 
-        def _safe_grab():
-            try:
-                if dialog.winfo_exists():
-                    dialog.grab_set()
-            except Exception:
-                pass
-
-        dialog.after(150, _safe_grab)
-        dialog.bind("<Escape>", lambda e: dialog.destroy())
-        return dialog
+    def _make_dialog(self, title, geometry="460x600"):
+        return make_modal_dialog(self, title, geometry)
 
     def show_add_book_dialog(self):
-        dialog = self._make_dialog("Add New Book", "460x560")
+        dialog = self._make_dialog("Add New Book", "460x620")
 
         ctk.CTkLabel(
             dialog, text="Add New Book",
             font=ctk.CTkFont(size=18, weight="bold")
-        ).pack(pady=(20, 15))
+        ).pack(pady=(20, 10))
 
         fields = [
             ("ISBN *", "isbn", ""),
@@ -213,15 +210,16 @@ class BooksView(ctk.CTkFrame):
             ("Author *", "author", ""),
             ("Category", "category", ""),
             ("Publisher", "publisher", ""),
+            ("Rack / Shelf Location", "rack_location", ""),
             ("Total Copies *", "total_copies", "1"),
         ]
 
         entries = {}
         for label, key, default in fields:
             ctk.CTkLabel(dialog, text=label, anchor="w", font=ctk.CTkFont(size=12)).pack(
-                fill="x", padx=30, pady=(6, 0)
+                fill="x", padx=30, pady=(5, 0)
             )
-            entry = ctk.CTkEntry(dialog, width=380, height=34)
+            entry = ctk.CTkEntry(dialog, width=380, height=32)
             if default:
                 entry.insert(0, default)
             entry.pack(padx=30, pady=(2, 0))
@@ -244,6 +242,7 @@ class BooksView(ctk.CTkFrame):
                     entries["category"].get(),
                     entries["publisher"].get(),
                     entries["total_copies"].get(),
+                    rack_location=entries["rack_location"].get(),
                 )
                 dialog.destroy()
                 self.load_books()
@@ -257,17 +256,17 @@ class BooksView(ctk.CTkFrame):
             fg_color="#2fa572", hover_color="#238158",
             height=40, font=ctk.CTkFont(size=14, weight="bold")
         )
-        btn.pack(pady=20, padx=30, fill="x")
+        btn.pack(pady=16, padx=30, fill="x")
         dialog.bind("<Return>", save)
 
     def show_edit_book_dialog(self, book):
-        dialog = self._make_dialog(f"Edit Book  (ID: {book['book_id']})", "460x560")
+        dialog = self._make_dialog(f"Edit Book  (ID: {book['book_id']})", "460x620")
 
         ctk.CTkLabel(
             dialog, text=f"Edit Book — {book.get('title', '')}",
             font=ctk.CTkFont(size=16, weight="bold"),
             wraplength=400
-        ).pack(pady=(20, 15))
+        ).pack(pady=(20, 10))
 
         fields = [
             ("ISBN *", "isbn", book.get("isbn", "") or ""),
@@ -275,15 +274,16 @@ class BooksView(ctk.CTkFrame):
             ("Author *", "author", book.get("author", "") or ""),
             ("Category", "category", book.get("category", "") or ""),
             ("Publisher", "publisher", book.get("publisher", "") or ""),
+            ("Rack / Shelf Location", "rack_location", book.get("rack_location", "") or ""),
             ("Total Copies *", "total_copies", str(book.get("total_copies", 1))),
         ]
 
         entries = {}
         for label, key, default in fields:
             ctk.CTkLabel(dialog, text=label, anchor="w", font=ctk.CTkFont(size=12)).pack(
-                fill="x", padx=30, pady=(6, 0)
+                fill="x", padx=30, pady=(5, 0)
             )
-            entry = ctk.CTkEntry(dialog, width=380, height=34)
+            entry = ctk.CTkEntry(dialog, width=380, height=32)
             entry.insert(0, default)
             entry.pack(padx=30, pady=(2, 0))
             entries[key] = entry
@@ -306,6 +306,7 @@ class BooksView(ctk.CTkFrame):
                     entries["category"].get(),
                     entries["publisher"].get(),
                     entries["total_copies"].get(),
+                    rack_location=entries["rack_location"].get(),
                 )
                 dialog.destroy()
                 self.load_books()
@@ -318,7 +319,7 @@ class BooksView(ctk.CTkFrame):
             dialog, text="Update Book", command=save_changes,
             fg_color="#1f538d", hover_color="#14375e",
             height=40, font=ctk.CTkFont(size=14, weight="bold")
-        ).pack(pady=20, padx=30, fill="x")
+        ).pack(pady=16, padx=30, fill="x")
         dialog.bind("<Return>", save_changes)
 
     def delete_book(self, book_id):

@@ -1,6 +1,7 @@
 import customtkinter as ctk
-from views.components import BreadcrumbHeader
+from views.components import BreadcrumbHeader, make_modal_dialog
 from controllers.stakeholder_controller import StakeholderController
+from controllers.member_controller import MemberController
 import tkinter.messagebox as messagebox
 
 
@@ -374,35 +375,8 @@ class StakeholdersView(ctk.CTkFrame):
                 ).pack(fill="x", padx=12, pady=(0, 6))
 
     # ── Modal Dialog Helpers ──────────────────────────────────────────
-    def _make_dialog(self, title, geometry="500x620"):
-        dialog = ctk.CTkToplevel(self)
-        dialog.title(title)
-        dialog.resizable(False, False)
-        dialog.transient(self.winfo_toplevel())
-
-        dialog.update_idletasks()
-        try:
-            pw = self.winfo_toplevel().winfo_x()
-            py = self.winfo_toplevel().winfo_y()
-            pw2 = self.winfo_toplevel().winfo_width()
-            py2 = self.winfo_toplevel().winfo_height()
-            w, h = map(int, geometry.split("x"))
-            x = max(10, pw + (pw2 - w) // 2)
-            y = max(10, py + (py2 - h) // 2)
-            dialog.geometry(f"{w}x{h}+{x}+{y}")
-        except Exception:
-            dialog.geometry(geometry)
-
-        def _safe_grab():
-            try:
-                if dialog.winfo_exists():
-                    dialog.grab_set()
-            except Exception:
-                pass
-
-        dialog.after(150, _safe_grab)
-        dialog.bind("<Escape>", lambda e: dialog.destroy())
-        return dialog
+    def _make_dialog(self, title, geometry="500x640"):
+        return make_modal_dialog(self, title, geometry)
 
     def _build_stakeholder_form(self, dialog, existing=None):
         """Shared form builder for Add and Edit stakeholder dialogs."""
@@ -457,6 +431,35 @@ class StakeholdersView(ctk.CTkFrame):
         role_menu.pack(fill="x", padx=20, pady=(3, 0))
         entries["stakeholder_type"] = role_var
 
+        # Linked Member dropdown (optional)
+        ctk.CTkLabel(
+            scroll, text="Linked Library Member (Optional)", anchor="w", font=ctk.CTkFont(size=12, weight="bold")
+        ).pack(fill="x", padx=20, pady=(10, 0))
+
+        member_choices = ["None"]
+        member_id_lookup = {"None": None}
+        try:
+            for m in MemberController.get_all_members():
+                label = f"#{m['member_id']} - {m['full_name']}"
+                member_choices.append(label)
+                member_id_lookup[label] = m["member_id"]
+        except Exception:
+            pass
+
+        current_member_label = "None"
+        if existing and existing.get("member_id"):
+            for lbl, mid in member_id_lookup.items():
+                if mid == existing.get("member_id"):
+                    current_member_label = lbl
+                    break
+
+        member_var = ctk.StringVar(value=current_member_label)
+        ctk.CTkOptionMenu(scroll, variable=member_var, values=member_choices, height=34).pack(
+            fill="x", padx=20, pady=(3, 0)
+        )
+        entries["member_var"] = member_var
+        entries["member_id_lookup"] = member_id_lookup
+
         # Additional Notes
         ctk.CTkLabel(
             scroll, text="Additional Notes", anchor="w", font=ctk.CTkFont(size=12, weight="bold")
@@ -495,6 +498,7 @@ class StakeholdersView(ctk.CTkFrame):
             address = entries["address"].get()
             role = entries["stakeholder_type"].get()
             notes = entries["notes"].get("1.0", "end-1c")
+            linked_mid = entries["member_id_lookup"].get(entries["member_var"].get())
 
             try:
                 new_id = StakeholderController.add_stakeholder(
@@ -504,6 +508,7 @@ class StakeholdersView(ctk.CTkFrame):
                     address=address,
                     stakeholder_type=role,
                     notes=notes,
+                    member_id=linked_mid,
                 )
                 dialog.destroy()
                 self.refresh_all()
@@ -540,6 +545,7 @@ class StakeholdersView(ctk.CTkFrame):
             address = entries["address"].get()
             role = entries["stakeholder_type"].get()
             notes = entries["notes"].get("1.0", "end-1c")
+            linked_mid = entries["member_id_lookup"].get(entries["member_var"].get())
 
             try:
                 StakeholderController.update_stakeholder(
@@ -550,6 +556,7 @@ class StakeholdersView(ctk.CTkFrame):
                     address=address,
                     stakeholder_type=role,
                     notes=notes,
+                    member_id=linked_mid,
                 )
                 dialog.destroy()
                 self.refresh_all()

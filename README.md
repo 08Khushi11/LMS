@@ -1,40 +1,47 @@
-# Library Management System
-## Developed for Fundamentals of Total Quality Management (TQM) - Q14: Improve Navigation
+# Library Management System — LMS Pro SaaS Edition
+## Enterprise & Academic Library Operations Platform
 
-A robust, modern desktop Library Management System built with Python, CustomTkinter, and SQLite.
+A commercial-ready, multi-tenant Library Management System offering both a **FastAPI + Responsive React Web SaaS Portal** and an upgraded **CustomTkinter Desktop Client**, powered by SQLite (WAL mode) / PostgreSQL-ready schema and verified by an automated `pytest` suite.
 
 ### Features
-- **Book Management:** Add, edit, search, and delete books with stock tracking (`total_copies` / `available_copies`).
-- **Member Registration:** Register, edit, and manage library members with active-loan deletion safeguards.
-- **Enhanced Book Issue & Return:** Real-time autocomplete by member name or book title/ISBN, 3-metric live availability card, duration presets (`7d`/`14d`/`21d`/`30d`), 4-tab explorer (Catalog, Directory, Member Active Loans, Overdue Loans), and Poka-Yoke validation.
-- **Stakeholder Management:** Dedicated directory for Admins, Librarians, Students, Faculty, Library Staff, Suppliers, and Other stakeholders with role filtering, summary cards, and optional member linking.
-- **Dashboard & Analytics:** Real-time statistics tiles and embedded Matplotlib visual analytics (`ReportsView`).
-- **Q14 Navigation Features:**
-  1. Breadcrumbs for contextual navigation (`BreadcrumbHeader`).
-  2. Persistent Sidebar Navigation with active-state highlighting across 7 modules.
-  3. Global Keyboard Shortcuts (`Ctrl+D`, `Ctrl+B`, `Ctrl+M`, `Ctrl+I`, `Ctrl+R`, `Ctrl+P`, `Ctrl+S`, `Ctrl+F`, `Ctrl+N`, `Esc`).
-  4. Interactive Dashboard Quick Action and Stat Tiles.
-  5. One-click Home navigation from anywhere in the application.
-
-### Review 3 & 4 TQM Deliverables (`docs/`)
-- `docs/LMS_Stakeholder_Register_and_Traceability.xlsx`: Stakeholder VOC, module allocation, SRS mapping, DB entities, Poka-Yoke controls, TQM KPIs, and live project data.
-- `docs/LMS_FMEA_Analysis.xlsx`: Module- and process-wise Failure Mode and Effects Analysis with calculated RPN (`S × O × D`) before and after Poka-Yoke controls.
-- `docs/LMS_House_of_Quality_HOQ.xlsx`: QFD House of Quality matrix linking Stakeholder VOC to technical engineering requirements.
+- **Authentication & RBAC:** Bcrypt password hashing, JWT authentication, account lockout protection, and role permissions (`SuperAdmin`, `Admin`, `Librarian`, `Staff`, `Faculty`, `Student`).
+- **Book Catalog & Smart Search:** Add/edit/archive books with rack locations, unique ISBNs, QR shelf labels, bulk CSV import (with dry-run validation) & formula-safe CSV export, and TF-IDF typo-tolerant Smart Search.
+- **Member Governance:** Membership tiers (`Student`, `Faculty`, `Staff`, `Public`), borrowing limits, expiry/suspension status, loan history modal, and reading recommendations.
+- **Atomic Circulation & Poka-Yoke:** Race-safe `BEGIN IMMEDIATE` issue/return, autocomplete lookup, stockout lock, duplicate loan guard, renewals (blocked if waitlisted), and Lost/Damaged copy handling.
+- **Fines, Reservations & Notifications:** Automatic overdue/damage/lost fine assessment, partial/full payment & waiver ledger, waitlist queue with automatic pickup promotion, and due-soon/overdue reminder queuing.
+- **Stakeholder Management:** Track Admins, Librarians, Students, Faculty, Library Staff, Suppliers, and Auditors with role filters and member linking.
+- **SaaS Multi-Tenancy & Security:** Institutions, subscription plans (`Starter`, `Standard`, `Institution`, `Enterprise`), plan quota enforcement, multi-branch support, immutable `audit_logs`, and online database backup.
+- **TQM Q14 Navigation:** Breadcrumbs, persistent sidebar, Light/Dark theme toggle, dashboard stat/action tiles, and global shortcuts (`Ctrl+D/B/M/I/R/P/S/O/F/N`, `Esc`).
 
 ### How to Run
-1. Install dependencies:
+1. Install Python dependencies:
    ```bash
    pip install -r requirements.txt
    ```
-2. Run the application:
+2. **Option A — Run Desktop Application:**
    ```bash
    python main.py
    ```
-   (The database will be automatically initialized on first run.)
+3. **Option B — Run SaaS Web Portal + FastAPI Server:**
+   ```bash
+   cd web && npm install && npm run build && cd ..
+   uvicorn api.main:app --host 0.0.0.0 --port 8000
+   ```
+   Open `http://localhost:8000` (API docs at `http://localhost:8000/docs`).
+   - Demo logins: `superadmin` / `Admin@123`, `admin` / `Admin@123`, `librarian` / `Lib@123`, `staff` / `Staff@123`.
+4. **Option C — Docker:**
+   ```bash
+   docker compose up --build
+   ```
 
 ### Testing
-Run the test suite using pytest:
+Run the full automated test suite:
 ```bash
-python -m pytest tests/
+python -m pytest tests/ -v
 ```
+
+### Review 3 & 4 TQM Deliverables (`docs/`)
+- `docs/LMS_Stakeholder_Register_and_Traceability.xlsx`
+- `docs/LMS_FMEA_Analysis.xlsx`
+- `docs/LMS_House_of_Quality_HOQ.xlsx`
 

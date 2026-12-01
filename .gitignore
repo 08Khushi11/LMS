@@ -34,10 +34,17 @@ venv.bak/
 htmlcov/
 .tox/
 
-# Database files
+# Database files & backups/logs
 *.db
 *.sqlite3
 !schema.sql
+backups/
+logs/
+.env
+
+# Web frontend
+web/node_modules/
+web/dist/
 
 # IDE / OS specific
 .idea/

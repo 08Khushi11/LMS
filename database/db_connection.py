@@ -6,13 +6,73 @@ from datetime import datetime, timedelta
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'library.db')
 SCHEMA_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'schema.sql')
 
+# Incremental column upgrades for pre-existing library.db installations
+_COLUMN_MIGRATIONS = {
+    "books": [
+        ("institution_id", "INTEGER NOT NULL DEFAULT 1"),
+        ("branch_id", "INTEGER NOT NULL DEFAULT 1"),
+        ("rack_location", "TEXT DEFAULT ''"),
+        ("edition", "TEXT DEFAULT ''"),
+        ("publication_year", "INTEGER"),
+        ("damaged_copies", "INTEGER NOT NULL DEFAULT 0"),
+        ("lost_copies", "INTEGER NOT NULL DEFAULT 0"),
+        ("is_archived", "INTEGER NOT NULL DEFAULT 0"),
+        ("updated_at", "TIMESTAMP"),
+    ],
+    "members": [
+        ("institution_id", "INTEGER NOT NULL DEFAULT 1"),
+        ("branch_id", "INTEGER NOT NULL DEFAULT 1"),
+        ("member_code", "TEXT"),
+        ("membership_tier", "TEXT NOT NULL DEFAULT 'Student'"),
+        ("max_books_allowed", "INTEGER NOT NULL DEFAULT 5"),
+        ("expiry_date", "TIMESTAMP"),
+        ("account_status", "TEXT NOT NULL DEFAULT 'Active'"),
+        ("is_archived", "INTEGER NOT NULL DEFAULT 0"),
+    ],
+    "transactions": [
+        ("institution_id", "INTEGER NOT NULL DEFAULT 1"),
+        ("branch_id", "INTEGER NOT NULL DEFAULT 1"),
+        ("issued_by_user_id", "INTEGER"),
+        ("returned_to_user_id", "INTEGER"),
+        ("renewal_count", "INTEGER NOT NULL DEFAULT 0"),
+        ("max_renewals", "INTEGER NOT NULL DEFAULT 2"),
+        ("condition_on_return", "TEXT DEFAULT 'Good'"),
+        ("notes", "TEXT DEFAULT ''"),
+    ],
+    "stakeholders": [
+        ("institution_id", "INTEGER NOT NULL DEFAULT 1"),
+    ],
+}
+
+_INDEX_STATEMENTS = [
+    "CREATE INDEX IF NOT EXISTS idx_books_title ON books(title)",
+    "CREATE INDEX IF NOT EXISTS idx_books_author ON books(author)",
+    "CREATE INDEX IF NOT EXISTS idx_books_category ON books(category)",
+    "CREATE INDEX IF NOT EXISTS idx_books_inst_arch ON books(institution_id, is_archived)",
+    "CREATE INDEX IF NOT EXISTS idx_members_name ON members(full_name)",
+    "CREATE INDEX IF NOT EXISTS idx_members_email ON members(email)",
+    "CREATE INDEX IF NOT EXISTS idx_members_inst_arch ON members(institution_id, is_archived)",
+    "CREATE INDEX IF NOT EXISTS idx_txns_status_due ON transactions(status, due_date)",
+    "CREATE INDEX IF NOT EXISTS idx_txns_member ON transactions(member_id)",
+    "CREATE INDEX IF NOT EXISTS idx_txns_book ON transactions(book_id)",
+    "CREATE INDEX IF NOT EXISTS idx_fines_member_status ON fines(member_id, status)",
+    "CREATE INDEX IF NOT EXISTS idx_res_book_status ON reservations(book_id, status)",
+    "CREATE INDEX IF NOT EXISTS idx_audit_inst_time ON audit_logs(institution_id, created_at)",
+]
+
+
 def get_connection():
-    """Returns a SQLite connection to the database."""
-    conn = sqlite3.connect(DB_PATH)
+    """Returns a SQLite connection to the database with FK and WAL enabled."""
+    conn = sqlite3.connect(DB_PATH, timeout=10.0)
     conn.row_factory = sqlite3.Row
-    # Enable foreign keys
     conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA busy_timeout = 5000")
+    try:
+        conn.execute("PRAGMA journal_mode = WAL")
+    except sqlite3.Error:
+        pass
     return conn
+
 
 @contextlib.contextmanager
 def get_db():
@@ -23,15 +83,104 @@ def get_db():
     finally:
         conn.close()
 
+
+def _apply_incremental_migrations(conn):
+    """Safely adds any new enterprise columns and indexes to existing databases."""
+    cursor = conn.cursor()
+    for table, col_defs in _COLUMN_MIGRATIONS.items():
+        cursor.execute(f"PRAGMA table_info({table})")
+        existing_cols = {row[1] for row in cursor.fetchall()}
+        for col_name, col_type in col_defs:
+            if col_name not in existing_cols:
+                cursor.execute(f"ALTER TABLE {table} ADD COLUMN {col_name} {col_type}")
+
+    for idx_sql in _INDEX_STATEMENTS:
+        cursor.execute(idx_sql)
+
+
+def _hash_default_password(plain_text):
+    """Hashes a password using bcrypt when available, with pbkdf2 fallback."""
+    try:
+        import bcrypt
+        return bcrypt.hashpw(plain_text.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+    except Exception:
+        import hashlib
+        import secrets
+        salt = secrets.token_hex(16)
+        dk = hashlib.pbkdf2_hmac("sha256", plain_text.encode("utf-8"), salt.encode("utf-8"), 120000).hex()
+        return f"pbkdf2_sha256${salt}${dk}"
+
+
+def _seed_platform_defaults(conn):
+    """Ensures default institution, branch, settings, and demo RBAC users exist."""
+    cursor = conn.cursor()
+
+    cursor.execute("SELECT COUNT(*) FROM institutions")
+    if cursor.fetchone()[0] == 0:
+        trial_end = (datetime.now() + timedelta(days=30)).strftime("%Y-%m-%d %H:%M:%S")
+        cursor.execute(
+            """
+            INSERT INTO institutions (
+                institution_id, name, slug, plan_tier, subscription_status,
+                max_books, max_members, max_branches, monthly_price_inr, trial_ends_at
+            )
+            VALUES (1, 'Central Academic Library', 'central-academic', 'Institution', 'Active', 50000, 10000, 10, 5999, ?)
+            """,
+            (trial_end,),
+        )
+
+    cursor.execute("SELECT COUNT(*) FROM branches")
+    if cursor.fetchone()[0] == 0:
+        cursor.execute(
+            """
+            INSERT INTO branches (branch_id, institution_id, name, code, address, is_active)
+            VALUES (1, 1, 'Main Campus Central Library', 'MAIN-01', 'Academic Block A, Campus', 1)
+            """
+        )
+
+    default_settings = [
+        ("daily_fine_rate", "5.0"),
+        ("grace_days", "0"),
+        ("default_loan_days", "14"),
+        ("max_renewals", "2"),
+        ("currency_symbol", "₹"),
+    ]
+    for k, v in default_settings:
+        cursor.execute(
+            "INSERT OR IGNORE INTO system_settings (setting_key, setting_value) VALUES (?, ?)",
+            (k, v),
+        )
+
+    cursor.execute("SELECT COUNT(*) FROM users")
+    if cursor.fetchone()[0] == 0:
+        demo_users = [
+            ("superadmin", "Platform Super Admin", "platform@lmspro.io", _hash_default_password("Admin@123"), "SuperAdmin", None),
+            ("admin", "Dr. R. K. Malhotra", "rk.malhotra@college.edu", _hash_default_password("Admin@123"), "Admin", None),
+            ("librarian", "Khushi Tewari", "khushbutewari68@gmail.com", _hash_default_password("Lib@123"), "Librarian", None),
+            ("staff", "Suresh Nair", "suresh.nair@library.edu", _hash_default_password("Staff@123"), "Staff", None),
+            ("student", "Kamlesh Tewari", "kamlesh.tewari@example.com", _hash_default_password("Student@123"), "Student", None),
+        ]
+        cursor.executemany(
+            """
+            INSERT INTO users (institution_id, branch_id, username, full_name, email, password_hash, role, member_id)
+            VALUES (1, 1, ?, ?, ?, ?, ?, ?)
+            """,
+            demo_users,
+        )
+
+
 def initialize_database(seed_sample=False):
-    """Initializes the database schema if it doesn't exist, and optionally seeds sample data."""
+    """Initializes the database schema, runs migrations, and optionally seeds sample data."""
     with get_db() as conn:
         with open(SCHEMA_PATH, 'r', encoding='utf-8') as f:
             schema_script = f.read()
         conn.executescript(schema_script)
+        _apply_incremental_migrations(conn)
+        _seed_platform_defaults(conn)
         conn.commit()
     if seed_sample:
         seed_sample_data_if_empty()
+
 
 def seed_sample_data_if_empty():
     """Seeds realistic sample books, members, transactions, and stakeholders if tables are empty."""
@@ -41,41 +190,49 @@ def seed_sample_data_if_empty():
         books_count = cursor.fetchone()[0]
 
         if books_count == 0:
-            # Sample books: (isbn, title, author, category, publisher, total_copies, available_copies)
+            # Sample books: (isbn, title, author, category, publisher, rack_location, edition, year, total_copies, available_copies)
             sample_books = [
-                ("978-0132350884", "Clean Code: A Handbook of Agile Software Craftsmanship", "Robert C. Martin", "Computer Science", "Prentice Hall", 5, 4),
-                ("978-0262033848", "Introduction to Algorithms (4th Edition)", "Thomas H. Cormen", "Algorithms", "MIT Press", 4, 3),
-                ("978-1593279288", "Python Crash Course: Hands-on Project-Based", "Eric Matthes", "Programming", "No Starch Press", 6, 5),
-                ("978-0446310789", "To Kill a Mockingbird", "Harper Lee", "Classic Literature", "J.B. Lippincott & Co.", 3, 3),
-                ("978-0451524935", "1984: A Dystopian Novel", "George Orwell", "Classic Literature", "Secker & Warburg", 4, 4),
-                ("978-0134685991", "Effective Java (3rd Edition)", "Joshua Bloch", "Software Engineering", "Addison-Wesley", 3, 2),
-                ("978-0141439518", "Pride and Prejudice", "Jane Austen", "Classic Literature", "T. Egerton", 3, 3),
-                ("978-0078022159", "Database System Concepts (7th Edition)", "Abraham Silberschatz", "Database Systems", "McGraw-Hill", 4, 4),
-                ("978-0201633610", "Design Patterns: Elements of Reusable OO Software", "Erich Gamma", "Software Engineering", "Addison-Wesley", 2, 0),
-                ("978-0135957059", "The Pragmatic Programmer (20th Anniversary)", "David Thomas & Andrew Hunt", "Software Engineering", "Addison-Wesley", 3, 3),
+                ("978-0132350884", "Clean Code: A Handbook of Agile Software Craftsmanship", "Robert C. Martin", "Computer Science", "Prentice Hall", "CS-A1", "1st", 2008, 5, 4),
+                ("978-0262033848", "Introduction to Algorithms (4th Edition)", "Thomas H. Cormen", "Algorithms", "MIT Press", "CS-A2", "4th", 2022, 4, 3),
+                ("978-1593279288", "Python Crash Course: Hands-on Project-Based", "Eric Matthes", "Programming", "No Starch Press", "CS-B1", "3rd", 2023, 6, 5),
+                ("978-0446310789", "To Kill a Mockingbird", "Harper Lee", "Classic Literature", "J.B. Lippincott & Co.", "LIT-C1", "Reprint", 1960, 3, 3),
+                ("978-0451524935", "1984: A Dystopian Novel", "George Orwell", "Classic Literature", "Secker & Warburg", "LIT-C2", "1st", 1949, 4, 4),
+                ("978-0134685991", "Effective Java (3rd Edition)", "Joshua Bloch", "Software Engineering", "Addison-Wesley", "CS-B4", "3rd", 2018, 3, 2),
+                ("978-0141439518", "Pride and Prejudice", "Jane Austen", "Classic Literature", "T. Egerton", "LIT-C3", "Penguin", 1813, 3, 3),
+                ("978-0078022159", "Database System Concepts (7th Edition)", "Abraham Silberschatz", "Database Systems", "McGraw-Hill", "DB-D1", "7th", 2019, 4, 4),
+                ("978-0201633610", "Design Patterns: Elements of Reusable OO Software", "Erich Gamma", "Software Engineering", "Addison-Wesley", "CS-A5", "1st", 1994, 2, 0),
+                ("978-0135957059", "The Pragmatic Programmer (20th Anniversary)", "David Thomas & Andrew Hunt", "Software Engineering", "Addison-Wesley", "CS-A6", "2nd", 2019, 3, 3),
             ]
             cursor.executemany(
                 """
-                INSERT INTO books (isbn, title, author, category, publisher, total_copies, available_copies)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO books (
+                    isbn, title, author, category, publisher,
+                    rack_location, edition, publication_year,
+                    total_copies, available_copies
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 sample_books
             )
 
-            # Sample members: (full_name, email, phone, address)
+            expiry_std = (datetime.now() + timedelta(days=365)).strftime("%Y-%m-%d %H:%M:%S")
+            # Sample members: (member_code, full_name, email, phone, address, tier, max_books, expiry)
             sample_members = [
-                ("Kamlesh Tewari", "kamlesh.tewari@example.com", "+91 9876543210", "Civil Lines, Prayagraj"),
-                ("Aarav Sharma", "aarav.sharma@example.com", "+91 9812345678", "Sector 62, Noida"),
-                ("Priya Patel", "priya.patel@example.com", "+91 9723456789", "Navrangpura, Ahmedabad"),
-                ("Rohan Verma", "rohan.verma@example.com", "+91 9934567890", "Indiranagar, Bengaluru"),
-                ("Ananya Sen", "ananya.sen@example.com", "+91 9845678901", "Salt Lake, Kolkata"),
-                ("Dr. Meera Joshi", "meera.joshi@college.edu", "+91 9823011223", "Faculty Block A, Campus"),
-                ("Vikram Nair", "vikram.nair@student.edu", "+91 9765012345", "Hostel Block C, Room 214"),
+                ("MEM-1001", "Kamlesh Tewari", "kamlesh.tewari@example.com", "+91 9876543210", "Civil Lines, Prayagraj", "Student", 5, expiry_std),
+                ("MEM-1002", "Aarav Sharma", "aarav.sharma@example.com", "+91 9812345678", "Sector 62, Noida", "Student", 5, expiry_std),
+                ("MEM-1003", "Priya Patel", "priya.patel@example.com", "+91 9723456789", "Navrangpura, Ahmedabad", "Student", 5, expiry_std),
+                ("MEM-1004", "Rohan Verma", "rohan.verma@example.com", "+91 9934567890", "Indiranagar, Bengaluru", "Student", 5, expiry_std),
+                ("MEM-1005", "Ananya Sen", "ananya.sen@example.com", "+91 9845678901", "Salt Lake, Kolkata", "Student", 5, expiry_std),
+                ("MEM-2001", "Dr. Meera Joshi", "meera.joshi@college.edu", "+91 9823011223", "Faculty Block A, Campus", "Faculty", 10, expiry_std),
+                ("MEM-1006", "Vikram Nair", "vikram.nair@student.edu", "+91 9765012345", "Hostel Block C, Room 214", "Student", 5, expiry_std),
             ]
             cursor.executemany(
                 """
-                INSERT INTO members (full_name, email, phone, address)
-                VALUES (?, ?, ?, ?)
+                INSERT INTO members (
+                    member_code, full_name, email, phone, address,
+                    membership_tier, max_books_allowed, expiry_date
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 sample_members
             )
@@ -123,7 +280,6 @@ def seed_sample_data_if_empty():
         cursor.execute("SELECT COUNT(*) FROM stakeholders")
         stakeholders_count = cursor.fetchone()[0]
         if stakeholders_count == 0:
-            # Fetch existing member IDs safely so member_id foreign key never fails
             cursor.execute("SELECT member_id, full_name FROM members")
             member_map = {row[1]: row[0] for row in cursor.fetchall()}
 
@@ -149,12 +305,14 @@ def seed_sample_data_if_empty():
 
         conn.commit()
 
+
 def fetch_all(query, params=()):
     """Executes a SELECT query and returns all rows as list of dicts, safely closing connection."""
     with get_db() as conn:
         cursor = conn.cursor()
         cursor.execute(query, params)
         return [dict(row) for row in cursor.fetchall()]
+
 
 def fetch_one(query, params=()):
     """Executes a SELECT query and returns a single row as dict (or None), safely closing connection."""
@@ -164,6 +322,7 @@ def fetch_one(query, params=()):
         row = cursor.fetchone()
         return dict(row) if row else None
 
+
 def execute_write(query, params=()):
     """Executes an INSERT/UPDATE/DELETE statement, commits and safely closes connection."""
     with get_db() as conn:
@@ -171,6 +330,7 @@ def execute_write(query, params=()):
         cursor.execute(query, params)
         conn.commit()
         return cursor.lastrowid
+
 
 @contextlib.contextmanager
 def execute_query(query, params=(), commit=False):

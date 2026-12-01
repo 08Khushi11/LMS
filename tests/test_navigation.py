@@ -6,6 +6,8 @@ from views.members import MembersView
 from views.dashboard import DashboardView
 from views.transactions import IssueBookView, ReturnBookView
 from views.stakeholders import StakeholdersView
+from views.reports import ReportsView
+from views.operations_pro import OperationsProView
 
 class DummyView(ctk.CTkFrame):
     def __init__(self, master, nav_controller, **kwargs):
@@ -52,10 +54,12 @@ def test_real_views_instantiation_no_blank_screen(app_root):
         "Members": MembersView,
         "IssueBook": IssueBookView,
         "ReturnBook": ReturnBookView,
-        "Stakeholders": StakeholdersView
+        "Reports": ReportsView,
+        "Stakeholders": StakeholdersView,
+        "Operations": OperationsProView,
     })
 
-    views = ["Dashboard", "Books", "Members", "IssueBook", "ReturnBook", "Stakeholders"]
+    views = ["Dashboard", "Books", "Members", "IssueBook", "ReturnBook", "Reports", "Stakeholders", "Operations"]
     for v in views:
         nav.navigate(v)
         app_root.update()
