@@ -277,6 +277,72 @@ def seed_sample_data_if_empty():
                 sample_txns
             )
 
+            # Seed realistic overdue fines, reservations, branches, notifications, and audit events
+            cursor.execute("SELECT COUNT(*) FROM branches")
+            if cursor.fetchone()[0] <= 1:
+                cursor.executemany(
+                    "INSERT OR IGNORE INTO branches (institution_id, name, code, address, is_active) VALUES (1, ?, ?, ?, 1)",
+                    [
+                        ("Engineering & CS Wing Library", "ENG-02", "Tech Block B, Floor 2"),
+                        ("Digital & Reference Reading Room", "REF-03", "Research Annex, Ground Floor"),
+                    ],
+                )
+
+            cursor.execute("SELECT COUNT(*) FROM fines")
+            if cursor.fetchone()[0] == 0:
+                cursor.executemany(
+                    """
+                    INSERT INTO fines (institution_id, transaction_id, member_id, days_overdue, fine_rate_per_day, amount, paid_amount, reason, status)
+                    VALUES (1, ?, ?, ?, 5.0, ?, ?, ?, ?)
+                    """,
+                    [
+                        (2, 2, 6, 30.0, 0.0, "Overdue Return", "Unpaid"),
+                        (5, 5, 11, 55.0, 20.0, "Overdue Return", "Partial"),
+                        (3, 3, 2, 10.0, 10.0, "Late Return Settlement", "Paid"),
+                    ],
+                )
+
+            cursor.execute("SELECT COUNT(*) FROM reservations")
+            if cursor.fetchone()[0] == 0:
+                hold_exp = (now + timedelta(hours=48)).strftime("%Y-%m-%d %H:%M:%S")
+                cursor.executemany(
+                    """
+                    INSERT INTO reservations (institution_id, branch_id, book_id, member_id, expires_at, status)
+                    VALUES (1, 1, ?, ?, ?, ?)
+                    """,
+                    [
+                        (9, 1, None, "Pending"),
+                        (9, 3, None, "Pending"),
+                        (1, 4, hold_exp, "Ready"),
+                    ],
+                )
+
+            cursor.execute("SELECT COUNT(*) FROM notifications")
+            if cursor.fetchone()[0] == 0:
+                cursor.executemany(
+                    """
+                    INSERT INTO notifications (institution_id, member_id, recipient_email, notification_type, subject, body, status)
+                    VALUES (1, ?, ?, ?, ?, ?, 'Queued')
+                    """,
+                    [
+                        (2, "aarav.sharma@example.com", "OVERDUE_ALERT", "Overdue Notice: Introduction to Algorithms (4th Edition)", "Dear Aarav Sharma, your loan is 6 days overdue. Please return to avoid additional fines."),
+                        (5, "ananya.sen@example.com", "OVERDUE_ALERT", "Overdue Notice: Effective Java (3rd Edition)", "Dear Ananya Sen, your loan is 11 days overdue. Current balance: INR 35.00."),
+                        (4, "rohan.verma@example.com", "RESERVATION_READY", "Reserved Book Available: Clean Code", "Dear Rohan Verma, your reserved copy of Clean Code is ready for pickup for 48 hours."),
+                    ],
+                )
+
+            cursor.execute("SELECT COUNT(*) FROM audit_logs")
+            if cursor.fetchone()[0] == 0:
+                cursor.executemany(
+                    "INSERT INTO audit_logs (institution_id, username, action, entity_type, entity_id, details) VALUES (1, ?, ?, ?, ?, ?)",
+                    [
+                        ("admin", "SEED_CATALOG", "book", "1-10", "Initialized core academic catalog (10 titles, 37 copies)"),
+                        ("librarian", "ISSUE_BOOK", "transaction", "1", "Issued 'Clean Code' to Kamlesh Tewari"),
+                        ("librarian", "ISSUE_BOOK", "transaction", "6", "Issued 'Design Patterns' to Dr. Meera Joshi"),
+                        ("staff", "CREATE_RESERVATION", "reservation", "1", "Queued waitlist for Design Patterns (Out of Stock)"),
+                    ],
+                )
+
         cursor.execute("SELECT COUNT(*) FROM stakeholders")
         stakeholders_count = cursor.fetchone()[0]
         if stakeholders_count == 0:

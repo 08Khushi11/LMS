@@ -95,6 +95,15 @@ def create_user(payload: CreateUserRequest, user: dict = Depends(require_permiss
         _handle_value_error(exc)
 
 
+@app.patch("/api/users/{user_id}/status")
+def toggle_user_status(user_id: int, is_active: bool = Query(...), user: dict = Depends(require_permission("users:manage"))):
+    try:
+        AuthService.set_user_active(user_id, is_active, actor_username=user["username"])
+        return {"user_id": user_id, "is_active": is_active}
+    except ValueError as exc:
+        _handle_value_error(exc)
+
+
 # ── Books & Smart Search ──────────────────────────────────────────────────
 @app.get("/api/books")
 def list_books(
