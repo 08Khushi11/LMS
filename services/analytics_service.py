@@ -6,67 +6,71 @@ class AnalyticsService:
     """Provides executive KPIs, circulation trends, TF-IDF smart search, and inventory insights."""
 
     @staticmethod
-    def get_comprehensive_analytics(institution_id=1):
+    def get_comprehensive_analytics(institution_id=1, branch_id=None):
         inst_id = int(institution_id)
+        b_filter = " AND branch_id = ?" if branch_id is not None else ""
+        b_params = [int(branch_id)] if branch_id is not None else []
         summary = fetch_one(
-            """
+            f"""
             SELECT
-                (SELECT COUNT(*) FROM books WHERE institution_id = ? AND is_archived = 0) AS total_titles,
-                (SELECT COALESCE(SUM(total_copies), 0) FROM books WHERE institution_id = ? AND is_archived = 0) AS total_copies,
-                (SELECT COALESCE(SUM(available_copies), 0) FROM books WHERE institution_id = ? AND is_archived = 0) AS available_copies,
-                (SELECT COUNT(*) FROM members WHERE institution_id = ? AND is_archived = 0 AND account_status = 'Active') AS active_members,
-                (SELECT COUNT(*) FROM members WHERE institution_id = ? AND is_archived = 0) AS total_members,
-                (SELECT COUNT(*) FROM transactions WHERE institution_id = ? AND status IN ('Issued', 'Overdue')) AS currently_issued,
-                (SELECT COUNT(*) FROM transactions WHERE institution_id = ? AND status = 'Overdue') AS overdue_books,
-                (SELECT COUNT(*) FROM reservations WHERE institution_id = ? AND status IN ('Pending', 'Ready')) AS active_reservations,
+                (SELECT COUNT(*) FROM books WHERE institution_id = ? AND is_archived = 0{b_filter}) AS total_titles,
+                (SELECT COALESCE(SUM(total_copies), 0) FROM books WHERE institution_id = ? AND is_archived = 0{b_filter}) AS total_copies,
+                (SELECT COALESCE(SUM(available_copies), 0) FROM books WHERE institution_id = ? AND is_archived = 0{b_filter}) AS available_copies,
+                (SELECT COUNT(*) FROM members WHERE institution_id = ? AND is_archived = 0 AND account_status = 'Active'{b_filter}) AS active_members,
+                (SELECT COUNT(*) FROM members WHERE institution_id = ? AND is_archived = 0{b_filter}) AS total_members,
+                (SELECT COUNT(*) FROM transactions WHERE institution_id = ? AND status IN ('Issued', 'Overdue'){b_filter}) AS currently_issued,
+                (SELECT COUNT(*) FROM transactions WHERE institution_id = ? AND status = 'Overdue'{b_filter}) AS overdue_books,
+                (SELECT COUNT(*) FROM reservations WHERE institution_id = ? AND status IN ('Pending', 'Ready'){b_filter}) AS active_reservations,
                 (SELECT COUNT(*) FROM stakeholders WHERE institution_id = ?) AS total_stakeholders
             """,
-            (inst_id,) * 9,
+            tuple(
+                ([inst_id] + b_params) * 8 + [inst_id]
+            ),
         ) or {}
 
         monthly_trends = fetch_all(
-            """
+            f"""
             SELECT
                 strftime('%Y-%m', issue_date) AS month,
                 COUNT(*) AS issued_count,
                 SUM(CASE WHEN status = 'Returned' THEN 1 ELSE 0 END) AS returned_count,
                 SUM(CASE WHEN status = 'Overdue' THEN 1 ELSE 0 END) AS overdue_count
             FROM transactions
-            WHERE institution_id = ?
+            WHERE institution_id = ?{b_filter}
             GROUP BY strftime('%Y-%m', issue_date)
             ORDER BY month ASC
             LIMIT 12
             """,
-            (inst_id,),
+            tuple([inst_id] + b_params),
         )
 
         top_books = fetch_all(
-            """
+            f"""
             SELECT b.book_id, b.title, b.author, b.category, b.total_copies, b.available_copies,
                    COUNT(t.transaction_id) AS borrow_count
             FROM books b
             LEFT JOIN transactions t ON b.book_id = t.book_id
-            WHERE b.institution_id = ? AND b.is_archived = 0
+            WHERE b.institution_id = ? AND b.is_archived = 0{b_filter.replace('branch_id', 'b.branch_id')}
             GROUP BY b.book_id
             ORDER BY borrow_count DESC, b.title ASC
             LIMIT 8
             """,
-            (inst_id,),
+            tuple([inst_id] + b_params),
         )
 
         categories = fetch_all(
-            """
+            f"""
             SELECT
                 COALESCE(NULLIF(TRIM(category), ''), 'Uncategorized') AS category,
                 COUNT(*) AS title_count,
                 COALESCE(SUM(total_copies), 0) AS total_copies,
                 COALESCE(SUM(available_copies), 0) AS available_copies
             FROM books
-            WHERE institution_id = ? AND is_archived = 0
+            WHERE institution_id = ? AND is_archived = 0{b_filter}
             GROUP BY COALESCE(NULLIF(TRIM(category), ''), 'Uncategorized')
             ORDER BY total_copies DESC
             """,
-            (inst_id,),
+            tuple([inst_id] + b_params),
         )
 
         fine_summary = FineService.get_fine_summary(inst_id)

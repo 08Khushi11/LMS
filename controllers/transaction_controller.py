@@ -65,37 +65,40 @@ class TransactionController:
         )
 
     @staticmethod
-    def get_active_transactions(search_query="", institution_id=1):
+    def get_active_transactions(search_query="", institution_id=1, branch_id=None):
         CirculationService.check_overdue_transactions()
         clean = str(search_query).strip()
+        branch_clause = " AND t.branch_id = ?" if branch_id is not None else ""
         if not clean:
-            query = """
+            query = f"""
                 SELECT t.transaction_id, b.book_id, b.title, b.isbn, m.member_id, m.full_name,
-                       t.issue_date, t.due_date, t.status, t.renewal_count, t.max_renewals
+                       t.issue_date, t.due_date, t.status, t.renewal_count, t.max_renewals, t.branch_id
                 FROM transactions t
                 JOIN books b ON t.book_id = b.book_id
                 JOIN members m ON t.member_id = m.member_id
-                WHERE t.institution_id = ? AND t.status IN ('Issued', 'Overdue')
+                WHERE t.institution_id = ? AND t.status IN ('Issued', 'Overdue'){branch_clause}
                 ORDER BY t.due_date ASC
             """
-            return fetch_all(query, (int(institution_id),))
+            params = [int(institution_id)] + ([int(branch_id)] if branch_id is not None else [])
+            return fetch_all(query, tuple(params))
         else:
             like = f"%{clean}%"
             try:
                 tid = int(clean)
             except ValueError:
                 tid = -1
-            query = """
+            query = f"""
                 SELECT t.transaction_id, b.book_id, b.title, b.isbn, m.member_id, m.full_name,
-                       t.issue_date, t.due_date, t.status, t.renewal_count, t.max_renewals
+                       t.issue_date, t.due_date, t.status, t.renewal_count, t.max_renewals, t.branch_id
                 FROM transactions t
                 JOIN books b ON t.book_id = b.book_id
                 JOIN members m ON t.member_id = m.member_id
-                WHERE t.institution_id = ? AND t.status IN ('Issued', 'Overdue')
+                WHERE t.institution_id = ? AND t.status IN ('Issued', 'Overdue'){branch_clause}
                   AND (m.full_name LIKE ? OR b.title LIKE ? OR b.isbn LIKE ? OR t.transaction_id = ? OR m.member_id = ?)
                 ORDER BY t.due_date ASC
             """
-            return fetch_all(query, (int(institution_id), like, like, like, tid, tid))
+            params = [int(institution_id)] + ([int(branch_id)] if branch_id is not None else []) + [like, like, like, tid, tid]
+            return fetch_all(query, tuple(params))
 
     @staticmethod
     def get_member_active_loans(member_id):

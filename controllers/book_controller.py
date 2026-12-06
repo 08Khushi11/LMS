@@ -4,9 +4,13 @@ from services.audit_service import AuditService
 
 class BookController:
     @staticmethod
-    def get_all_books(institution_id=1, limit=None, offset=0):
-        sql = "SELECT * FROM books WHERE institution_id = ? AND is_archived = 0 ORDER BY created_at DESC, book_id DESC"
+    def get_all_books(institution_id=1, limit=None, offset=0, branch_id=None):
+        sql = "SELECT * FROM books WHERE institution_id = ? AND is_archived = 0"
         params = [int(institution_id)]
+        if branch_id is not None:
+            sql += " AND branch_id = ?"
+            params.append(int(branch_id))
+        sql += " ORDER BY created_at DESC, book_id DESC"
         if limit is not None:
             sql += " LIMIT ? OFFSET ?"
             params.extend([int(limit), int(offset)])
@@ -184,15 +188,19 @@ class BookController:
         )
 
     @staticmethod
-    def search_books(query_text, institution_id=1):
-        query = """
+    def search_books(query_text, institution_id=1, branch_id=None):
+        sql = """
             SELECT * FROM books
             WHERE institution_id = ? AND is_archived = 0
               AND (title LIKE ? OR author LIKE ? OR isbn LIKE ? OR category LIKE ? OR rack_location LIKE ?)
-            ORDER BY created_at DESC, book_id DESC
         """
         like_text = f"%{str(query_text).strip()}%"
-        books = fetch_all(query, (int(institution_id), like_text, like_text, like_text, like_text, like_text))
+        params = [int(institution_id), like_text, like_text, like_text, like_text, like_text]
+        if branch_id is not None:
+            sql += " AND branch_id = ?"
+            params.append(int(branch_id))
+        sql += " ORDER BY created_at DESC, book_id DESC"
+        books = fetch_all(sql, tuple(params))
         for b in books:
             b['issued_copies'] = max(0, b['total_copies'] - b['available_copies'])
         return books

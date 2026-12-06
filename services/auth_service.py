@@ -150,6 +150,16 @@ class AuthService:
             raise ValueError("Invalid username or password.")
 
         now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        # Auto-link member_id by email if missing on Student/Faculty demo account
+        if not user.get("member_id") and user.get("email"):
+            matched_member = fetch_one(
+                "SELECT member_id FROM members WHERE LOWER(email) = LOWER(?) AND is_archived = 0 LIMIT 1",
+                (user["email"],),
+            )
+            if matched_member:
+                user["member_id"] = matched_member["member_id"]
+                execute_write("UPDATE users SET member_id = ? WHERE user_id = ?", (user["member_id"], user["user_id"]))
+
         execute_write(
             "UPDATE users SET failed_attempts = 0, locked_until = NULL, last_login = ? WHERE user_id = ?",
             (now_str, user["user_id"]),

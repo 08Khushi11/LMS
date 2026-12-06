@@ -19,6 +19,18 @@ def generate_book_qr_png(book: dict) -> bytes:
     return buf.getvalue()
 
 
+def generate_member_qr_png(member: dict) -> bytes:
+    """Generates a PNG QR code for printable Digital Member Library ID Cards."""
+    payload = (
+        f"LMS-MEM|ID:{member.get('member_id')}|CODE:{member.get('member_code') or ''}|"
+        f"NAME:{member.get('full_name')}|TIER:{member.get('membership_tier') or 'Student'}"
+    )
+    img = qrcode.make(payload)
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
 def create_database_backup(backup_dir=None) -> str:
     """Creates a consistent online SQLite backup using sqlite3.Connection.backup()."""
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
