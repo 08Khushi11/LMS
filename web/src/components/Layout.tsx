@@ -148,7 +148,7 @@ export function Layout({
       </aside>
 
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="no-print sticky top-0 z-30 h-16 bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-4 md:px-6 flex items-center justify-between gap-3">
+        <header className="no-print sticky top-0 z-30 h-16 glass-panel border-b border-slate-200/80 dark:border-slate-800/80 px-4 md:px-6 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -240,7 +240,7 @@ export function Layout({
           </div>
         </header>
 
-        <main className="flex-1 p-4 md:p-6 max-w-[1440px] w-full mx-auto">{children}</main>
+        <main key={activeTab + String(opacPreview)} className="animate-page flex-1 p-4 md:p-6 max-w-[1440px] w-full mx-auto">{children}</main>
       </div>
 
       {cmdOpen && (

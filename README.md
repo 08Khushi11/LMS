@@ -18,17 +18,17 @@ A commercial-ready, multi-tenant Library Management System offering both a **Fas
    ```bash
    pip install -r requirements.txt
    ```
-2. **Option A — Run Desktop Application:**
+2. **Option A — 1-Click Sleek Web SaaS GUI (Recommended):**
+   ```bash
+   python run_web_app.py
+   ```
+   Starts the FastAPI server and automatically opens `http://127.0.0.1:8000` in your browser (API docs at `http://127.0.0.1:8000/docs`).
+   - Demo logins: `superadmin` / `Admin@123`, `admin` / `Admin@123`, `librarian` / `Lib@123`, `staff` / `Staff@123`, `student` / `Student@123`.
+3. **Option B — Run Desktop Application:**
    ```bash
    python main.py
    ```
-3. **Option B — Run SaaS Web Portal + FastAPI Server:**
-   ```bash
-   cd web && npm install && npm run build && cd ..
-   uvicorn api.main:app --host 0.0.0.0 --port 8000
-   ```
-   Open `http://localhost:8000` (API docs at `http://localhost:8000/docs`).
-   - Demo logins: `superadmin` / `Admin@123`, `admin` / `Admin@123`, `librarian` / `Lib@123`, `staff` / `Staff@123`.
+   (Includes a **🌐 Open Web SaaS GUI** button in the sidebar.)
 4. **Option C — Docker:**
    ```bash
    docker compose up --build

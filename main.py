@@ -1,3 +1,6 @@
+import socket
+import threading
+import webbrowser
 import customtkinter as ctk
 import tkinter.messagebox as messagebox
 from database.db_connection import initialize_database
@@ -108,14 +111,22 @@ class MainApplication(ctk.CTk):
             hover_color=("gray70", "gray30"),
             anchor="w", font=ctk.CTkFont(size=12)
         )
-        btn_help.grid(row=13, column=0, padx=10, pady=(2, 4), sticky="ew")
+        btn_help.grid(row=13, column=0, padx=10, pady=(2, 2), sticky="ew")
+
+        btn_web = ctk.CTkButton(
+            self.sidebar_frame, text="🌐  Open Web SaaS GUI",
+            command=self.open_web_gui,
+            fg_color="#1f538d", hover_color="#14375e",
+            text_color="white", anchor="w", font=ctk.CTkFont(size=12, weight="bold")
+        )
+        btn_web.grid(row=14, column=0, padx=10, pady=(4, 4), sticky="ew")
 
         ctk.CTkLabel(
             self.sidebar_frame,
-            text="v2.0 Pro  |  SQLite WAL  |  RBAC",
+            text="v2.1 Pro  |  SQLite WAL  |  RBAC",
             font=ctk.CTkFont(size=10),
             text_color="gray50"
-        ).grid(row=14, column=0, padx=10, pady=(0, 10))
+        ).grid(row=15, column=0, padx=10, pady=(0, 10))
 
         self.nav_controller.navigate_home()
 
@@ -146,6 +157,21 @@ class MainApplication(ctk.CTk):
         self._theme_mode = "Light" if self._theme_mode == "Dark" else "Dark"
         ctk.set_appearance_mode(self._theme_mode)
         self.btn_theme.configure(text="🌙  Dark Mode" if self._theme_mode == "Light" else "☀️  Light Mode")
+
+    def open_web_gui(self):
+        """Starts the embedded FastAPI + React/Tailwind Web GUI if needed and opens it in the browser."""
+        url = "http://127.0.0.1:8000"
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.settimeout(0.3)
+            running = s.connect_ex(("127.0.0.1", 8000)) == 0
+        if not running:
+            def _serve():
+                import uvicorn
+                uvicorn.run("api.main:app", host="127.0.0.1", port=8000, log_level="warning")
+            threading.Thread(target=_serve, daemon=True).start()
+            self.after(900, lambda: webbrowser.open(url))
+        else:
+            webbrowser.open(url)
 
     def show_login_dialog(self):
         dialog = ctk.CTkToplevel(self)
