@@ -119,16 +119,16 @@ def build_docx_documentation(output_path):
     title_p = doc.add_paragraph()
     title_p.paragraph_format.space_before = Pt(0)
     title_p.paragraph_format.space_after = Pt(4)
-    run_title = title_p.add_run("Library Management System")
+    run_title = title_p.add_run("Library Management System — LMS Pro v2.1")
     run_title.font.name = "Calibri"
-    run_title.font.size = Pt(26)
+    run_title.font.size = Pt(24)
     run_title.font.bold = True
     run_title.font.color.rgb = RGBColor(0x1B, 0x4D, 0x3E) # Deep Forest Green
 
     sub_p = doc.add_paragraph()
     sub_p.paragraph_format.space_before = Pt(0)
     sub_p.paragraph_format.space_after = Pt(16)
-    run_sub = sub_p.add_run("Enhanced Book Issue, Real-Time Availability Tracking & Navigation Architecture (TQM Q14)\nFundamentals of Total Quality Management (BBAT104) Project Report")
+    run_sub = sub_p.add_run("Enterprise Web SaaS Portal, Enhanced Book Issue, Poka-Yoke Circulation & TQM Q14 Navigation\nFundamentals of Total Quality Management (BBAT104) Project Report")
     run_sub.font.name = "Calibri"
     run_sub.font.size = Pt(13)
     run_sub.font.color.rgb = RGBColor(0x4A, 0x55, 0x68)
@@ -140,9 +140,9 @@ def build_docx_documentation(output_path):
     meta_headers = ["Project Attribute", "Specification Details"]
     meta_data = [
         ["Course / Session", "BBAT104: Fundamentals of Total Quality Management (2026–27)"],
-        ["Assigned Baseline System", "Baseline 1: Library Management System (Digit 1 Rule)"],
-        ["Assigned Quality Goal", "Q14: Improve Navigation + Q07: Data Accuracy + Poka-Yoke"],
-        ["Development Stack", "Python 3.13, CustomTkinter (GUI), SQLite3, Matplotlib, pytest"]
+        ["Product Edition", "LMS Pro SaaS v2.1 (Web Portal + Upgraded Desktop Client)"],
+        ["Assigned Quality Goal", "Q14: Improve Navigation + Q07: Data Accuracy + Poka-Yoke + RBAC"],
+        ["Development Stack", "Python 3.13, FastAPI, React 19 + TS + Tailwind v4, CustomTkinter, SQLite WAL (12 Tables), pytest (34/34)"]
     ]
     format_table(meta_table, meta_widths, meta_headers, meta_data, header_bg="2D3748")
     doc.add_paragraph().paragraph_format.space_after = Pt(10)
@@ -247,29 +247,28 @@ def build_docx_documentation(output_path):
     tech_widths = [1.8, 1.8, 2.9]
     tech_headers = ["Layer / Domain", "Technology Used", "Role in System Architecture"]
     tech_data = [
-        ["Programming Language", "Python 3.13.x", "Core runtime executing business controllers, models, and UI event loops."],
-        ["GUI Framework", "CustomTkinter 6.0+", "Modern, high-DPI responsive dark-themed desktop interface widgets."],
-        ["Database Engine", "SQLite3", "Relational database ensuring ACID transactional consistency and foreign key enforcement."],
-        ["Quality Analytics", "Matplotlib 3.10+", "Embedded real-time chart generation for library operational distribution."],
-        ["Automated Testing", "pytest 9.1+", "Unit testing framework validating database constraints, navigation, and logic."],
-        ["Version Control", "Git & GitHub", "Distributed version control (repository: 08Khushi11/LMS) with granular commit history."],
-        ["Documentation", "python-docx", "Programmatic generation of IEEE/college-compliant technical reports."]
+        ["Backend & API", "Python 3.13, FastAPI, Uvicorn", "REST v2.1 API, SSE real-time events, Pydantic validation, service controllers."],
+        ["Web SaaS Frontend", "React 19, TypeScript, Tailwind v4", "Responsive SaaS UI, TanStack Table, Recharts drill-downs, html5-qrcode, Sonner."],
+        ["Desktop GUI", "CustomTkinter & Matplotlib", "High-DPI Light/Dark 8-view desktop client + leak-free operational charts."],
+        ["Database Engine", "SQLite3 (WAL Mode, 12 Tables)", "ACID transactions, BEGIN IMMEDIATE locking, soft-archival & online backups."],
+        ["Security, AI & Export", "bcrypt, PyJWT, scikit-learn, fpdf2", "6-tier RBAC, lockout protection, TF-IDF smart search, QR codes, PDF & CSV safety."],
+        ["Automated Testing", "pytest (34/34 Tests)", "Isolated temp-DB fixtures covering UI, API, circulation, RBAC, fines & SaaS."],
+        ["Deployment & Docs", "Docker Compose, xlsxwriter, python-docx", "Containerized deployment plus automated TQM Excel (VOC/FMEA/HOQ) & DOCX reports."]
     ]
     format_table(tech_table, tech_widths, tech_headers, tech_data)
 
     # ══════════════════════════════════════════════════════════════════
-    # 4. Existing Project Functionality
+    # 4. Existing Project Architecture & Implemented Modules
     # ══════════════════════════════════════════════════════════════════
-    add_h1("4. Existing Project Architecture & Baseline Modules")
+    add_h1("4. System Architecture & Dual-Interface Modules")
     add_p(
-        "The application is structured according to the classic Model-View-Controller (MVC) software design pattern, ensuring that "
-        "user interface rendering, business logic rules, and relational storage remain decoupled and maintainable:"
+        "The application follows a decoupled MVC + Service-Oriented Architecture sharing one transactional SQLite WAL database across "
+        "both the FastAPI Web SaaS backend (api/main.py) and the upgraded CustomTkinter desktop app (main.py):"
     )
-    add_bullet("Database Module (database/)", "Handles schema definition (schema.sql), SQLite connection pooling, context management (get_db), foreign key enforcement (PRAGMA foreign_keys = ON), and automatic seed data initialization.")
-    add_bullet("Controllers (controllers/)", "BookController, MemberController, and TransactionController encapsulate all CRUD logic, sanitization, SQL queries, and validation exceptions.")
-    add_bullet("Centralized Navigation (controllers/navigation_controller.py)", "Maintains page state transitions, manages view lifecycle, coordinates global shortcut bindings, and guarantees zero blank pages.")
-    add_bullet("Views (views/)", "DashboardView, BooksView, MembersView, IssueBookView, ReturnBookView, and ReportsView render CustomTkinter widgets.")
-    add_bullet("Q14 Navigation Features", "Persistent Sidebar (Dashboard, Books, Members, Issue, Return, Reports), Breadcrumb trails, Global Shortcuts (Ctrl+D, Ctrl+B, Ctrl+M, Ctrl+I, Ctrl+R, Ctrl+P, Ctrl+F, Ctrl+N, Esc), and 10 real-time dashboard tiles.")
+    add_bullet("Database Layer (database/)", "Defines the 12-table enterprise schema (schema.sql), WAL concurrency, PRAGMA foreign_keys = ON, and idempotent sample seed data.")
+    add_bullet("Controllers & Services (controllers/, services/)", "Book, Member, Transaction, Stakeholder, Auth (RBAC/JWT), Fine, Reservation, Analytics (TF-IDF), Notification, SaaS Multi-Tenant, Import/Export (CSV/PDF), and Audit services.")
+    add_bullet("Desktop Client (main.py, views/)", "8 views (Dashboard, Books, Members, IssueBook, ReturnBook, Reports, Stakeholders, OperationsProView), Light/Dark toggle, role switcher, shortcuts (Ctrl+D/B/M/I/R/P/S/O/F/N, Esc), and 1-click Web launcher.")
+    add_bullet("Responsive Web SaaS Portal (web/src/)", "Ctrl+K Command Palette, Branch Switcher, Notification Bell, OPAC Preview, SSE real-time sync, Drill-down Analytics, Books Shelf/Table, Member QR ID & Inspector, Circulation QR Desk, Fines & Waitlist, Stakeholders, and SaaS Admin.")
 
     # ══════════════════════════════════════════════════════════════════
     # 5. Limitations of Existing Book Issue Module
@@ -300,24 +299,31 @@ def build_docx_documentation(output_path):
     add_bullet("6. Smart Due Date Calculator & Duration Presets", "Added 1-click duration preset buttons (7d, 14d, 21d, 30d) alongside custom day input, computing and displaying the exact calendar due date and day of the week in real time.")
     add_bullet("7. Multi-Tab Right Explorer Pane", "Organized the right section into a 4-tab interactive workspace: (a) Book Catalog & Stock Explorer, (b) Member Directory Explorer, (c) Selected Member's Active Loans Inspector, and (d) Library Overdue Loans Monitor.")
     add_bullet("8. In-Context One-Click Returns", "Tab 3 displays the selected member's currently loaned books and provides a direct 'Return' button on each row, allowing the librarian to accept returns and issue new books in a single unified workflow.")
-    add_bullet("9. Searchable Return Book Interface", "Enhanced ReturnBookView with real-time filtering across Member Name, Book Title, ISBN, or Transaction ID, ending the reliance on memorizing transaction numbers.")
+    add_bullet("9. Searchable Return Book Interface", "Enhanced ReturnBookView with real-time filtering across Member Name, Book Title, ISBN, or Transaction ID, plus Return Condition checks (Good, Damaged, Lost).")
+    add_bullet("10. QR Scanning, ISBN Lookup & CSV Bulk Operations", "Camera/hardware QR scanner modal, downloadable book/member QR codes, ISBN metadata lookup, dry-run validated CSV import, and formula-safe CSV export.")
+    add_bullet("11. Fines Ledger, Receipts & Waitlist Auto-Promotion", "Automated overdue/damaged fine assessment, partial pay & Admin waiver, printable RCP- receipts, renewal blocking when waitlisted, and FIFO pickup promotion.")
+    add_bullet("12. Patron OPAC & Multi-Tenant SaaS Plans", "Student self-service OPAC (/api/opac/my-summary) with personalized recommendations, multi-branch isolation, 4 SaaS subscription tiers, and immutable audit_logs.")
 
     # ══════════════════════════════════════════════════════════════════
     # 7. Database Structure and Relevant Tables
     # ══════════════════════════════════════════════════════════════════
-    add_h1("7. Database Structure and Relational Integrity")
+    add_h1("7. Database Structure and Relational Integrity (12 Tables)")
     add_p(
-        "The underlying SQLite database maintains full relational integrity through primary keys, foreign keys, and CHECK constraints. "
-        "No tables required disruptive restructuring; existing tables were fully leveraged and reinforced:"
+        "The SQLite database runs in WAL mode with PRAGMA foreign_keys = ON, BEGIN IMMEDIATE atomic locking on circulation writes, "
+        "and soft-archival (is_archived = 1) to protect historical loan and fine records:"
     )
 
     db_table = doc.add_table(rows=1, cols=4)
-    db_widths = [1.2, 1.4, 1.4, 2.5]
-    db_headers = ["Table Name", "Primary Key", "Foreign Keys", "Integrity Constraints & Purpose"]
+    db_widths = [1.3, 1.3, 1.4, 2.5]
+    db_headers = ["Table Name", "Primary Key", "Key Relations", "Integrity Constraints & Purpose"]
     db_data = [
-        ["books", "book_id (INT PK AUTO)", "None", "CHECK (total_copies >= 0)\nCHECK (available_copies >= 0 AND available_copies <= total_copies)\nisbn TEXT UNIQUE"],
-        ["members", "member_id (INT PK AUTO)", "None", "full_name TEXT NOT NULL\nregistration_date DEFAULT CURRENT_TIMESTAMP\nEmail format validation enforced"],
-        ["transactions", "transaction_id (INT PK AUTO)", "book_id -> books\nmember_id -> members", "CHECK (status IN ('Issued', 'Returned', 'Overdue'))\nFOREIGN KEY constraints enabled via PRAGMA foreign_keys = ON"]
+        ["books", "book_id (PK)", "branch_id -> branches", "CHECK (total_copies >= 0, available_copies >= 0 AND <= total_copies); unique ISBN; rack_location; soft-archive is_archived."],
+        ["members", "member_id (PK)", "branch_id -> branches", "Membership tiers, max_books_allowed, suspension status, email regex validation, soft-archive is_archived."],
+        ["transactions", "transaction_id (PK)", "book_id, member_id", "CHECK (status IN ('Issued','Returned','Overdue')); renewal counter; return condition ('Good','Damaged','Lost')."],
+        ["fines & reservations", "fine_id / reservation_id", "transaction_id, book_id, member_id", "Automated fine ledger (Unpaid/Partial/Paid/Waived) and FIFO waitlist queue (Pending/Ready/Fulfilled/Cancelled)."],
+        ["stakeholders", "stakeholder_id (PK)", "member_id -> members", "Tracks 7 stakeholder roles with ON DELETE SET NULL FK linking and contact/email validation."],
+        ["institutions & branches", "institution_id / branch_id", "branch -> institution", "Multi-tenant SaaS plan limits (Starter/Standard/Institution/Enterprise) and multi-branch catalog isolation."],
+        ["users, audit_logs, notifications, system_settings", "Respective PKs", "actor / member / branch", "Bcrypt users with 6 RBAC roles & lockout, immutable audit trail, due/overdue alert queue, configurable system defaults."]
     ]
     format_table(db_table, db_widths, db_headers, db_data)
 
@@ -389,45 +395,45 @@ def build_docx_documentation(output_path):
     add_p("The automated test suite in the tests/ directory was executed using the command: python -m pytest tests/")
 
     test_table = doc.add_table(rows=1, cols=4)
-    test_widths = [1.8, 2.2, 1.3, 1.2]
-    test_headers = ["Test Module", "Test Cases Executed", "Assertions Verified", "Status"]
+    test_widths = [1.9, 2.5, 1.1, 1.0]
+    test_headers = ["Test Module", "Coverage Scope", "Test Count", "Status"]
     test_data = [
-        ["tests/test_book_issue.py", "7 dedicated tests (autocomplete, search, availability math, stockout block, duplicate block, member loans)", "18 assertions", "100% PASS"],
-        ["tests/test_core.py", "10 core logic tests (book CRUD, member CRUD, issue/return flow, overdue stats, loan locks)", "24 assertions", "100% PASS"],
-        ["tests/test_navigation.py", "2 navigation tests (Q14 controller routing, real view instantiation with zero blank pages)", "12 assertions", "100% PASS"]
+        ["tests/test_book_issue.py", "Autocomplete search, availability math, stockout block, duplicate loan block, member loans", "7 tests", "PASS"],
+        ["tests/test_core.py", "Book CRUD, member CRUD, issue/return flow, overdue status detection, active-loan delete guards", "10 tests", "PASS"],
+        ["tests/test_enterprise_saas.py", "Soft-archive FK safety, fines/waivers, reservation waitlist block/promotion, damaged return, RBAC, CSV/SaaS/backup", "6 tests", "PASS"],
+        ["tests/test_industrial_api.py", "Global search (Ctrl+K), member QR ID PNG, branch scoping, fine RCP- receipt, Student OPAC, SSE & SaaS plan upgrade", "2 tests", "PASS"],
+        ["tests/test_navigation.py", "TQM Q14 NavigationController routing + clean instantiation of all 8 real Desktop views", "2 tests", "PASS"],
+        ["tests/test_stakeholders.py", "Stakeholder CRUD, member linking, role summary filters & email/phone input validation", "7 tests", "PASS"]
     ]
     format_table(test_table, test_widths, test_headers, test_data)
 
-    add_p("Result: 19 out of 19 automated tests passed cleanly with 0 failures and 0 warnings.")
+    add_p("Result: 34 out of 34 automated tests pass cleanly across all 6 suites.")
 
     add_h2("Manual Usability & Operational Checklist")
     add_bullet("Scenario 1 (Search by Name)", "Librarian types 'Kamlesh' in Member Search. System immediately shows suggestion, populates ID #1, and lists currently borrowed books. Expected: PASS. Actual: PASS.")
-    add_bullet("Scenario 2 (Search by Book Title)", "Librarian types 'Clean Code' in Book Search. System immediately shows suggestion, populates Book ID #1, and displays 5 Total, 4 Available, 1 Issued. Expected: PASS. Actual: PASS.")
+    add_bullet("Scenario 2 (Search by Book Title)", "Librarian types 'Clean Code' in Book Search. System immediately shows suggestion, populates Book ID #1, and displays inventory breakdown. Expected: PASS. Actual: PASS.")
     add_bullet("Scenario 3 (Out-of-Stock Guard)", "Librarian attempts to issue a book with available_copies = 0. System shows Red Banner and disables Issue button. Expected: PASS. Actual: PASS.")
     add_bullet("Scenario 4 (Duplicate Loan Prevention)", "Librarian attempts to issue a second copy of an already borrowed title to the same member. System displays restriction alert. Expected: PASS. Actual: PASS.")
-    add_bullet("Scenario 5 (Search in Return View)", "Librarian searches Return View by student name 'Kamlesh'. Only active loans for Kamlesh appear. Clicking 'Return' updates database inventory immediately. Expected: PASS. Actual: PASS.")
+    add_bullet("Scenario 5 (Search in Return View & Web OPAC)", "Librarian searches Return View cleanly, processes fines/waivers with receipt, and Patron OPAC reflects real-time status over SSE. Expected: PASS. Actual: PASS.")
 
     # ══════════════════════════════════════════════════════════════════
     # 12. Conclusion & Future Scope
     # ══════════════════════════════════════════════════════════════════
     add_h1("12. Conclusion and Future Scope")
     add_p(
-        "The enhanced Library Management System successfully achieves all targets assigned under the BBAT104 Fundamentals of TQM "
-        "curriculum. By replacing manual numeric ID entry with smart autocomplete, providing transparent real-time book availability, "
-        "embedding strict Poka-Yoke mistake-proofing, and structuring intuitive multi-tab exploration, the system drastically cuts transaction "
-        "time and guarantees zero stock discrepancies."
+        "LMS Pro v2.1 fulfills both the BBAT104 Fundamentals of TQM objectives and commercial SaaS readiness. With Poka-Yoke circulation, "
+        "QR barcode scanning, automated fines ledger & receipts, waitlist auto-promotion, 6-tier RBAC security, Student OPAC, responsive React SaaS UI, "
+        "and 34/34 automated test verification, the platform eliminates stock discrepancies and delivers 0–2 click workflows across desktop and web."
     )
-    add_h2("Future Scope for Continuous Improvement (Kaizen / PDCA):")
-    add_bullet("Barcode & RFID Scanner Integration", "Allow automated scanning of physical book barcodes and student ID cards directly into the autocomplete fields.")
-    add_bullet("Automated Email Overdue Notifications", "Integrate automated SMTP triggers to email members with pending overdue books 2 days prior to the due date.")
-    add_bullet("Fine Calculation & Digital Payment", "Implement automated daily late-fee calculations and fine receipts during book return processing.")
-    add_bullet("Role-Based Access Control (RBAC)", "Add multi-tier authentication separating Student Catalog View, Librarian Desk, and Chief Administrator Analytics.")
+    add_h2("Implemented Since Baseline & Next-Horizon Cloud Roadmap:")
+    add_bullet("Completed in v2.1", "Camera/Hardware QR scanning, fine calculation & RCP receipts, due/overdue reminder queuing, 6-role RBAC/JWT security, TF-IDF smart search, Student OPAC, and multi-tenant SaaS plans.")
+    add_bullet("Next-Horizon Cloud Scale", "Migrate SQLite to managed PostgreSQL read-replicas, wire live Stripe/Razorpay payment webhooks, connect production SMTP/WhatsApp gateways, and deploy auto-scaling Kubernetes clusters.")
 
     # Save Document
     doc.save(output_path)
     print(f"Documentation successfully created at: {output_path}")
 
 if __name__ == "__main__":
-    out_dir = r"C:\Users\kt06\Desktop\library-management-system\docs"
+    out_dir = os.path.dirname(os.path.abspath(__file__))
     out_file = os.path.join(out_dir, "LMS_TQM_Project_Report_Enhanced_Book_Issue.docx")
     build_docx_documentation(out_file)

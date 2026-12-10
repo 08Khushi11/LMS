@@ -16,12 +16,22 @@ DOCS_DIR = os.path.join(ROOT_DIR, "docs")
 
 
 def fetch_live_db_data():
-    """Reads live books, members, transactions, and stakeholders from library.db."""
+    """Reads live operational, SaaS, and governance records from library.db."""
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     try:
-        books = [dict(r) for r in conn.execute("SELECT * FROM books ORDER BY book_id ASC").fetchall()]
-        members = [dict(r) for r in conn.execute("SELECT * FROM members ORDER BY member_id ASC").fetchall()]
+        books = [
+            dict(r)
+            for r in conn.execute(
+                "SELECT * FROM books WHERE COALESCE(is_archived, 0) = 0 ORDER BY book_id ASC"
+            ).fetchall()
+        ]
+        members = [
+            dict(r)
+            for r in conn.execute(
+                "SELECT * FROM members WHERE COALESCE(is_archived, 0) = 0 ORDER BY member_id ASC"
+            ).fetchall()
+        ]
         txns = [
             dict(r)
             for r in conn.execute(
@@ -47,9 +57,71 @@ def fetch_live_db_data():
                 """
             ).fetchall()
         ]
+        fines = [
+            dict(r)
+            for r in conn.execute(
+                """
+                SELECT f.fine_id, m.full_name AS member_name, f.amount, f.paid_amount,
+                       f.reason, f.status, f.created_at
+                FROM fines f
+                JOIN members m ON f.member_id = m.member_id
+                ORDER BY f.fine_id ASC
+                """
+            ).fetchall()
+        ]
+        reservations = [
+            dict(r)
+            for r in conn.execute(
+                """
+                SELECT r.reservation_id, b.title AS book_title, m.full_name AS member_name,
+                       r.status, r.reserved_at
+                FROM reservations r
+                JOIN books b ON r.book_id = b.book_id
+                JOIN members m ON r.member_id = m.member_id
+                ORDER BY r.reservation_id ASC
+                """
+            ).fetchall()
+        ]
+        institutions = [
+            dict(r)
+            for r in conn.execute(
+                "SELECT institution_id, name, plan_tier, subscription_status, max_books, max_members, max_branches FROM institutions ORDER BY institution_id ASC"
+            ).fetchall()
+        ]
+        branches = [
+            dict(r)
+            for r in conn.execute(
+                """
+                SELECT br.branch_id, i.name AS institution_name, br.name AS branch_name, br.code
+                FROM branches br
+                JOIN institutions i ON br.institution_id = i.institution_id
+                ORDER BY br.branch_id ASC
+                """
+            ).fetchall()
+        ]
+        users = [
+            dict(r)
+            for r in conn.execute(
+                "SELECT user_id, username, full_name, role, is_active FROM users ORDER BY user_id ASC"
+            ).fetchall()
+        ]
+        audit_count = conn.execute("SELECT COUNT(*) FROM audit_logs").fetchone()[0]
+        notif_count = conn.execute("SELECT COUNT(*) FROM notifications").fetchone()[0]
     finally:
         conn.close()
-    return books, members, txns, stakeholders
+    return {
+        "books": books,
+        "members": members,
+        "txns": txns,
+        "stakeholders": stakeholders,
+        "fines": fines,
+        "reservations": reservations,
+        "institutions": institutions,
+        "branches": branches,
+        "users": users,
+        "audit_count": audit_count,
+        "notif_count": notif_count,
+    }
 
 
 def make_formats(wb):
@@ -134,7 +206,16 @@ def make_formats(wb):
 # ══════════════════════════════════════════════════════════════════════════════
 # 1. STAKEHOLDER EXCEL WORKBOOK
 # ══════════════════════════════════════════════════════════════════════════════
-def build_stakeholder_workbook(books, members, txns, stakeholders):
+def build_stakeholder_workbook(data):
+    books = data["books"]
+    members = data["members"]
+    txns = data["txns"]
+    stakeholders = data["stakeholders"]
+    fines = data["fines"]
+    reservations = data["reservations"]
+    institutions = data["institutions"]
+    branches = data["branches"]
+
     out_path = os.path.join(DOCS_DIR, "LMS_Stakeholder_Register_and_Traceability.xlsx")
     wb = xlsxwriter.Workbook(out_path)
     fmt = make_formats(wb)
@@ -143,11 +224,11 @@ def build_stakeholder_workbook(books, members, txns, stakeholders):
     ws = wb.add_worksheet("Stakeholder VOC Matrix")
     ws.freeze_panes(4, 2)
 
-    ws.merge_range("A1:K1", "Library Management System — Stakeholder VOC & TQM Traceability Matrix (Reviews 3 & 4)", fmt["title"])
+    ws.merge_range("A1:K1", "Library Management System (LMS Pro v2.1) — Stakeholder VOC & TQM Traceability Matrix", fmt["title"])
     ws.set_row(0, 28)
     ws.merge_range(
         "A2:K2",
-        f"Project: LMS (TQM Q14 + Poka-Yoke) | Stack: Python 3.13, CustomTkinter, SQLite3, Matplotlib, pytest (26/26 Pass) | Live DB: {len(books)} Books, {len(members)} Members, {len(txns)} Txns, {len(stakeholders)} Stakeholders",
+        f"Stack: FastAPI, React/TS/Tailwind, CustomTkinter, SQLite WAL (12 tables), pytest (34/34 Pass) | Live DB: {len(books)} Books, {len(members)} Members, {len(txns)} Txns, {len(fines)} Fines, {len(reservations)} Waitlist, {len(institutions)} Tenants, {len(branches)} Branches",
         fmt["subtitle"],
     )
     ws.set_row(1, 20)
@@ -271,63 +352,99 @@ def build_stakeholder_workbook(books, members, txns, stakeholders):
         ],
         [
             9, "Library Staff",
-            "Navigate rapidly between screens using keyboard shortcuts without blank screens or crashes",
-            "Cross-module desk switching, search focusing, dialog opening, home return",
-            "M06 – Navigation & Usability (TQM Q14)",
-            "Persistent Sidebar (7 modules), BreadcrumbHeader, Global Shortcuts (Ctrl+D/B/M/I/R/P/S/F/N, Esc), Shortcuts Help modal",
+            "Navigate rapidly across desktop & web screens via keyboard shortcuts without blank screens or crashes",
+            "Cross-module desk switching, Ctrl+K global search, dialog opening, OPAC preview",
+            "M06 – Navigation & Industrial UX (TQM Q14)",
+            "Desktop 8-view Sidebar + Ctrl+D/B/M/I/R/P/S/O/F/N; Web Ctrl+K Command Palette & Branch Switcher",
             "Librarian / Library Staff",
-            "NFR1–NFR5: Breadcrumbs, persistent sidebar, keyboard shortcuts, dashboard tiles, safe home recovery",
-            "All UI Views via NavigationController",
-            "Construct new view before destroying old view; error recovery screen; safe widget existence checks",
+            "NFR1–NFR4: Breadcrumbs, persistent sidebar, command palette, keyboard shortcuts, crash recovery",
+            "Desktop NavigationController & Web Layout.tsx",
+            "Construct new desktop view before destroying old view; SSE real-time tab refresh",
             "Navigation click count (0–2 actions); UI crash / blank screen rate (0%)",
         ],
         [
             10, "Admin",
-            "Monitor overall library KPIs, stock status, active loans, and overdue counts at a glance",
-            "Daily operational monitoring, visual KPI review, quick action dispatch",
-            "M05 – Dashboard & Visual Analytics",
-            "4 clickable Dashboard Stat Tiles, 7 Quick Action Tiles, Matplotlib dark-theme bar chart (ReportsView)",
+            "Monitor overall library KPIs, category drill-downs, revenue fines, and PDF analytics at a glance",
+            "Daily operational monitoring, drill-down chart filtering, PDF report export",
+            "M05 – Dashboard, Drill-Down Charts & PDF Reports",
+            "Desktop Stat/Action Tiles + Matplotlib; Web Recharts click-to-filter + fpdf2 PDF generator",
             "Admin / Librarian",
-            "FR4, FR5: Real-time dashboard stats and leak-free Matplotlib operational chart",
-            "books, members, transactions",
-            "Non-interactive Agg backend + explicit FigureCanvasTkAgg cleanup on <Destroy> to prevent memory leaks",
-            "Dashboard refresh accuracy; chart render reliability (0 memory leaks)",
+            "FR7: Real-time KPIs, interactive drill-downs, leak-free charts, and downloadable PDFs",
+            "books, members, transactions, fines",
+            "Agg backend + <Destroy> cleanup on desktop; drill-down filter state in Web App",
+            "Dashboard refresh accuracy; PDF export & chart reliability (100%)",
         ],
         [
             11, "Admin",
             "Maintain a centralized registry of all library stakeholders (Admins, Librarians, Students, Faculty, Staff, Suppliers)",
             "Stakeholder onboarding, role categorization, member linking, role filtering",
             "M07 – Stakeholder Management",
-            "4 clickable Role Summary Cards, Role Filter dropdown, Add/Edit/Delete Stakeholder dialogs, Toast notification banner",
+            "4 clickable Role Summary Cards, Role Filter dropdown, Add/Edit/Delete Stakeholder dialogs, Toast banner",
             "Admin / Librarian",
-            "FR6: CRUD, multi-field search, role filter, live role stats, optional member_id link",
+            "FR10: CRUD, multi-field search, role filter, live role stats, optional member_id link",
             "stakeholders (stakeholder_id, full_name, email, contact_number, stakeholder_type, member_id FK)",
             "Required name & role; email regex; 7–15 digit phone validation; ON DELETE SET NULL FK integrity",
             "Stakeholder registry coverage (7/7 roles); validation error capture rate",
         ],
         [
             12, "Supplier",
-            "Maintain accurate supplier contact records and track which book publishers/vendors supply the catalog",
-            "Supplier registration, contact maintenance, publisher catalog tracking",
-            "M07 – Stakeholder Management & M01 – Book Catalog",
-            "Supplier role filter in StakeholdersView, notes field for supply scope, publisher field in books",
+            "Maintain accurate supplier contact records and import/export catalogs safely in bulk",
+            "Supplier registration, ISBN lookup, bulk CSV catalog import/export",
+            "M07 – Stakeholders & M01 – Bulk CSV / ISBN",
+            "Supplier role filter, Open Library ISBN auto-fill, dry-run CSV import & safe CSV export",
             "Admin / Librarian",
-            "FR1, FR6: Store supplier details and book publisher metadata",
-            "stakeholders (stakeholder_type='Supplier'), books (publisher)",
-            "Phone & email format validation for supplier contacts; structured role badge tagging",
-            "Active supplier contact accuracy; catalog publisher traceability",
+            "FR1, FR8, FR10: Store supplier details, ISBN auto-fill, and validate bulk CSV uploads",
+            "stakeholders (stakeholder_type='Supplier'), books (publisher, rack_location)",
+            "CSV dry-run validation; formula-injection escaping (' prefix for =/+/-/@)",
+            "Active supplier contact accuracy; CSV import error capture (100%)",
         ],
         [
             13, "Other (IQAC Quality Auditor)",
-            "Verify TQM quality compliance, Poka-Yoke controls, relational DB integrity, and automated test coverage",
-            "Quality audit, FMEA/HOQ verification, pytest regression verification",
-            "M08 – Database & Quality Assurance",
-            "PRAGMA foreign_keys = ON, SQLite CHECK constraints, 26-test pytest suite, TQM Excel & DOCX reports",
-            "Auditor / Admin / Developer",
-            "FR7, NFR1–NFR5: Enforce DB constraints and automated verification",
-            "books, members, transactions, stakeholders, tests/*",
-            "Isolated temp DB test fixture (setup_db) preventing production DB contamination",
-            "Automated test pass rate (26/26 = 100%); FMEA RPN reduction (%)",
+            "Verify TQM quality compliance, Poka-Yoke controls, RBAC audit trails, and 34-test verification coverage",
+            "Quality audit, FMEA/HOQ verification, audit log review, pytest & backup verification",
+            "M08 – Database, Security & Quality Assurance",
+            "12-table SQLite WAL schema, immutable audit_logs, online .db backup, 34/34 pytest suite",
+            "SuperAdmin / Auditor / Developer",
+            "FR6, FR12: Enforce RBAC, soft-archive FK integrity, audit logs, and automated verification",
+            "audit_logs, users, system_settings, tests/*",
+            "Isolated temp DB fixture (setup_db); bcrypt + JWT + lockout; soft-archive prevents FK crash",
+            "Automated test pass rate (34/34 = 100%); zero historical FK IntegrityErrors",
+        ],
+        [
+            14, "Librarian / Finance",
+            "Assess overdue, damaged, and lost fines fairly and issue verifiable payment/waiver receipts",
+            "Fine calculation on return, partial/full payment, waiver approval, receipt printing",
+            "M09 – Fines Ledger & Receipt Engine",
+            "FineService calculation, partial pay, Admin waiver, RCP- receipt generation (Desktop Ctrl+O & Web)",
+            "Admin / Librarian / Staff",
+            "FR3, FR4: Automated fine rules, payment tracking, waivers, and printable receipts",
+            "fines, transactions, audit_logs",
+            "Role guard on waivers; condition='Damaged'/'Lost' keeps damaged copies out of available stock",
+            "Fine collection traceability (100%); receipt generation accuracy",
+        ],
+        [
+            15, "Student / Patron",
+            "Reserve unavailable books in a waitlist, inspect personal loans/fines online, and use digital QR ID",
+            "Waitlist reservation, pickup alert, self-service OPAC lookup, QR ID & barcode check-in",
+            "M10 – Reservations Queue & Student OPAC Portal",
+            "Reservation auto-promotion on return, /api/opac/my-summary, Digital QR ID card, Camera QR scanner",
+            "Student / Faculty / Patron",
+            "FR2, FR5, FR9, FR11: Waitlist priority queue, notification queuing, and Patron OPAC",
+            "reservations, notifications, members, books",
+            "Block loan renewals while another patron has an active reservation; auto-promote queue FIFO",
+            "Queue promotion accuracy (100%); patron self-service turnaround (<5s)",
+        ],
+        [
+            16, "Institution Owner (SaaS)",
+            "Operate multiple library branches under tiered commercial SaaS subscriptions with plan quota governance",
+            "Institution onboarding, plan tier upgrades, branch filtering, live tenant monitoring",
+            "M11 – Multi-Tenant SaaS & Branch Administration",
+            "Starter/Standard/Institution/Enterprise plans, quota guards, branch switcher, SaaS Admin Portal",
+            "SuperAdmin / Admin",
+            "FR12: Multi-tenant quotas, self-serve plan upgrades, and branch-isolated views",
+            "institutions, branches, users, system_settings",
+            "SaaSService.check_quota() prevents exceeding plan limits; JWT role enforcement (403 on unauthorized)",
+            "Plan quota enforcement (100%); multi-branch isolation accuracy",
         ],
     ]
 
@@ -485,6 +602,76 @@ def build_stakeholder_workbook(books, members, txns, stakeholders):
         ws3.write(rr, 6, label, fmt["bold_label"])
         ws3.write_formula(rr, 7, formula, fmt["bold_num"])
 
+    # Section 4: Fines Ledger
+    f_start = max(m_start + 2 + len(members), m_start + 2 + len(kpis)) + 2
+    ws3.merge_range(f_start, 0, f_start, 6, "4. Fines Ledger (table: fines)", fmt["section"])
+    f_headers = ["Fine ID", "Member Name", "Amount (INR)", "Paid (INR)", "Reason", "Status", "Created At"]
+    for c, h in enumerate(f_headers):
+        ws3.write(f_start + 1, c, h, fmt["header"])
+    for idx, fn in enumerate(fines):
+        r = f_start + 2 + idx
+        c_fmt = fmt["cell_alt"] if idx % 2 == 1 else fmt["cell"]
+        n_fmt = fmt["center_alt"] if idx % 2 == 1 else fmt["center"]
+        ws3.write(r, 0, fn["fine_id"], n_fmt)
+        ws3.write(r, 1, fn["member_name"], c_fmt)
+        ws3.write(r, 2, fn["amount"], n_fmt)
+        ws3.write(r, 3, fn["paid_amount"], n_fmt)
+        ws3.write(r, 4, fn.get("reason") or "-", c_fmt)
+        ws3.write(r, 5, fn["status"], fmt["low"] if fn["status"] in ("Paid", "Waived") else fmt["high"])
+        ws3.write(r, 6, str(fn.get("created_at") or "")[:19], n_fmt)
+        ws3.set_row(r, 22)
+
+    # Section 5: Reservations Waitlist
+    r_start = f_start + 2 + max(len(fines), 1) + 2
+    ws3.merge_range(r_start, 0, r_start, 4, "5. Reservations Waitlist (table: reservations)", fmt["section"])
+    r_headers = ["Res ID", "Book Title", "Member Name", "Status", "Reserved At"]
+    for c, h in enumerate(r_headers):
+        ws3.write(r_start + 1, c, h, fmt["header_green"])
+    for idx, rv in enumerate(reservations):
+        r = r_start + 2 + idx
+        c_fmt = fmt["cell_alt"] if idx % 2 == 1 else fmt["cell"]
+        n_fmt = fmt["center_alt"] if idx % 2 == 1 else fmt["center"]
+        ws3.write(r, 0, rv["reservation_id"], n_fmt)
+        ws3.write(r, 1, rv["book_title"], c_fmt)
+        ws3.write(r, 2, rv["member_name"], c_fmt)
+        ws3.write(r, 3, rv["status"], fmt["low"] if rv["status"] == "Ready" else fmt["med"])
+        ws3.write(r, 4, str(rv.get("reserved_at") or "")[:19], n_fmt)
+        ws3.set_row(r, 22)
+
+    # Section 6: Multi-Tenant Institutions & Branches
+    s_start = r_start + 2 + max(len(reservations), 1) + 2
+    ws3.merge_range(s_start, 0, s_start, 6, "6. SaaS Institutions & Branches (tables: institutions, branches)", fmt["section"])
+    inst_headers = ["Inst ID", "Institution Name", "Plan Tier", "Status", "Max Books", "Max Members", "Max Branches"]
+    for c, h in enumerate(inst_headers):
+        ws3.write(s_start + 1, c, h, fmt["header"])
+    for idx, inst in enumerate(institutions):
+        r = s_start + 2 + idx
+        c_fmt = fmt["cell_alt"] if idx % 2 == 1 else fmt["cell"]
+        n_fmt = fmt["center_alt"] if idx % 2 == 1 else fmt["center"]
+        ws3.write(r, 0, inst["institution_id"], n_fmt)
+        ws3.write(r, 1, inst["name"], c_fmt)
+        ws3.write(r, 2, inst["plan_tier"], n_fmt)
+        ws3.write(r, 3, inst["subscription_status"], fmt["low"] if inst["subscription_status"] == "Active" else fmt["med"])
+        ws3.write(r, 4, inst["max_books"], n_fmt)
+        ws3.write(r, 5, inst["max_members"], n_fmt)
+        ws3.write(r, 6, inst["max_branches"], n_fmt)
+        ws3.set_row(r, 22)
+
+    br_start = s_start + 2 + max(len(institutions), 1) + 2
+    ws3.merge_range(br_start, 0, br_start, 3, "7. Active Library Branches (table: branches)", fmt["section"])
+    br_headers = ["Branch ID", "Institution", "Branch Name", "Code"]
+    for c, h in enumerate(br_headers):
+        ws3.write(br_start + 1, c, h, fmt["header_green"])
+    for idx, br in enumerate(branches):
+        r = br_start + 2 + idx
+        c_fmt = fmt["cell_alt"] if idx % 2 == 1 else fmt["cell"]
+        n_fmt = fmt["center_alt"] if idx % 2 == 1 else fmt["center"]
+        ws3.write(r, 0, br["branch_id"], n_fmt)
+        ws3.write(r, 1, br["institution_name"], c_fmt)
+        ws3.write(r, 2, br["branch_name"], c_fmt)
+        ws3.write(r, 3, br["code"], n_fmt)
+        ws3.set_row(r, 22)
+
     wb.close()
     return out_path
 
@@ -492,7 +679,14 @@ def build_stakeholder_workbook(books, members, txns, stakeholders):
 # ══════════════════════════════════════════════════════════════════════════════
 # 2. FMEA EXCEL WORKBOOK WITH CALCULATED RPN
 # ══════════════════════════════════════════════════════════════════════════════
-def build_fmea_workbook(books, members, txns, stakeholders):
+def build_fmea_workbook(data):
+    books = data["books"]
+    members = data["members"]
+    txns = data["txns"]
+    stakeholders = data["stakeholders"]
+    fines = data["fines"]
+    reservations = data["reservations"]
+
     out_path = os.path.join(DOCS_DIR, "LMS_FMEA_Analysis.xlsx")
     wb = xlsxwriter.Workbook(out_path)
     fmt = make_formats(wb)
@@ -500,7 +694,7 @@ def build_fmea_workbook(books, members, txns, stakeholders):
     ws = wb.add_worksheet("FMEA Register")
     ws.freeze_panes(5, 3)
 
-    ws.merge_range("A1:T1", "Library Management System — Failure Mode and Effects Analysis (FMEA) with RPN", fmt["title"])
+    ws.merge_range("A1:T1", "Library Management System (LMS Pro v2.1) — FMEA Risk Register with Calculated RPN", fmt["title"])
     ws.set_row(0, 28)
     ws.merge_range(
         "A2:T2",
@@ -510,7 +704,7 @@ def build_fmea_workbook(books, members, txns, stakeholders):
     ws.set_row(1, 20)
     ws.merge_range(
         "A3:T3",
-        f"Backed by Codebase & Live DB ({len(books)} Books, {len(members)} Members, {len(txns)} Txns, {len(stakeholders)} Stakeholders, 26/26 pytest Passing)",
+        f"Backed by Codebase & Live DB ({len(books)} Books, {len(members)} Members, {len(txns)} Txns, {len(fines)} Fines, {len(reservations)} Waitlist, {len(stakeholders)} Stakeholders, 34/34 pytest Passing)",
         fmt["section"],
     )
     ws.set_row(2, 20)
@@ -543,13 +737,13 @@ def build_fmea_workbook(books, members, txns, stakeholders):
             8, 2, 2, "Verified in test_add_book_validation & test_update_book",
         ),
         (
-            "FMEA-02", "M01 – Book Catalog", "Delete Book", "BookController.delete_book / BooksView",
-            "Deleting a book title while physical copies are still loaned out",
-            "Orphaned transaction foreign keys; loss of overdue/return history",
-            9, "Staff clicks Delete without checking active circulation status", 4,
-            "Confirmation modal + BookController check: block if total_copies != available_copies", 2,
-            "Poka-Yoke deletion guard raises ValueError before SQL DELETE",
-            9, 1, 1, "Verified in test_cannot_delete_book_or_member_with_active_loans",
+            "FMEA-02", "M01 – Book Catalog", "Delete / Archive Book", "BookController.delete_book / soft-archive is_archived",
+            "Deleting a book title while copies are loaned or historical transactions reference it",
+            "Orphaned transaction foreign keys or SQLite FK IntegrityError on returned books",
+            9, "Staff clicks Delete on circulated book; historical transactions reference book_id", 4,
+            "Active-loan block (total_copies != available_copies) + soft-archive (is_archived=1) for historical loans", 2,
+            "Poka-Yoke deletion guard + soft-archive preserves referential integrity",
+            9, 1, 1, "Verified in test_cannot_delete_book_or_member & test_soft_archive_prevents_historical_fk_crash",
         ),
         (
             "FMEA-03", "M02 – Member Management", "Register / Edit Member", "MemberController.add_member / MembersView",
@@ -561,31 +755,31 @@ def build_fmea_workbook(books, members, txns, stakeholders):
             5, 2, 2, "Verified in test_member_validation_and_update",
         ),
         (
-            "FMEA-04", "M02 – Member Management", "Delete Member", "MemberController.delete_member / MembersView",
-            "Deleting a member who currently holds Issued or Overdue books",
+            "FMEA-04", "M02 – Member Management", "Delete / Archive Member", "MemberController.delete_member / MembersPage",
+            "Deleting a member with active loans or historical borrowing history",
             "Lost borrower accountability; foreign key constraint error in SQLite",
             9, "Removing graduating/inactive student before clearing active loans", 4,
-            "Active loan SQL count check ('Issued', 'Overdue') blocks delete; PRAGMA foreign_keys = ON", 2,
-            "Poka-Yoke guard blocks deletion and instructs librarian to clear loans first",
-            9, 1, 1, "Verified in test_cannot_delete_book_or_member_with_active_loans",
+            "Active loan SQL check blocks delete; returned history soft-archives cleanly via is_archived=1", 2,
+            "Poka-Yoke guard + soft-archive keeps audit & transaction history intact",
+            9, 1, 1, "Verified in test_soft_archive_prevents_historical_fk_crash",
         ),
         (
-            "FMEA-05", "M03 – Book Issue", "Member & Book Lookup", "IssueBookView / BookController / MemberController",
+            "FMEA-05", "M03 – Book Issue", "Member & Book Lookup", "IssueBookView / CirculationDesk / QR Scanner",
             "Wrong book or wrong member issued due to manual numeric ID entry",
             "Book recorded against wrong student; inventory & audit mismatch",
-            8, "Memorizing/typing numeric IDs (pre-Review 2 design bottleneck)", 7,
-            "Live name/title autocomplete, Selected Member Card, 4-tab Directory & Catalog Explorer", 4,
-            "Replaced raw ID entry with live autocomplete + visual confirmation cards (Commit bbaf862)",
-            8, 2, 2, "Verified in test_book_issue.py (7/7 tests pass)",
+            8, "Memorizing/typing numeric IDs or mis-typing barcode strings", 7,
+            "Live name/title autocomplete, Selected Member Card, 4-tab Explorer & Web QR/Barcode Scanner", 3,
+            "Autocomplete + visual confirmation cards + QR scanner eliminate ID guesswork",
+            8, 1, 2, "Verified in test_book_issue.py (7/7) & QrScannerModal",
         ),
         (
-            "FMEA-06", "M03 – Book Issue", "Stock Availability Verification", "IssueBookView._update_selected_book_card / TransactionController.issue_book",
-            "Issuing a book when available_copies = 0 (Out of Stock)",
-            "Negative inventory count; unfulfillable loan transaction",
-            9, "No stock visibility on issue screen; concurrent or repeated issue clicks", 6,
-            "Red Out-of-Stock banner auto-disables Issue button; DB CHECK (available_copies >= 0)", 2,
-            "UI Poka-Yoke lock + controller stock check + atomic SQLite transaction",
-            9, 1, 1, "Verified in test_prevent_issue_when_out_of_stock & live Book #9 (0/2 avail)",
+            "FMEA-06", "M03 – Book Issue", "Stock Availability & Borrowing Limit", "TransactionController.issue_book / CirculationDesk",
+            "Issuing out-of-stock book (avail=0) or exceeding member max_books_allowed limit",
+            "Negative inventory count; hoarding beyond tier quota",
+            9, "Concurrent issue clicks or ignoring member borrowing limits", 6,
+            "BEGIN IMMEDIATE atomic transaction + UI Issue button lock + max_books_allowed & CHECK(available>=0)", 2,
+            "Race-safe SQLite locking + stock & quota Poka-Yoke guards",
+            9, 1, 1, "Verified in test_prevent_issue_when_out_of_stock & test_borrowing_limit_and_damaged_copy_tracking",
         ),
         (
             "FMEA-07", "M03 – Book Issue", "Duplicate Active Loan Check", "TransactionController.issue_book",
@@ -593,62 +787,89 @@ def build_fmea_workbook(books, members, txns, stakeholders):
             "Hoarding limited textbook copies; unfair access for other students",
             6, "Librarian unaware of member's existing active loan", 5,
             "SQL pre-check for (book_id, member_id, status IN ('Issued','Overdue')) + Tab 3 Loan Inspector", 3,
-            "Reject duplicate active loan with clear ValueError alert and show active loans in Tab 3",
+            "Reject duplicate active loan with clear ValueError alert and inspect active loans",
             6, 1, 2, "Verified in test_prevent_duplicate_issue_to_same_member",
         ),
         (
-            "FMEA-08", "M04 – Book Return", "Overdue Book Return & Status Sync", "TransactionController.return_book / ReturnBookView",
-            "Failing to return a book whose status transitioned to 'Overdue' or inconsistent timestamps",
-            "Book stuck in Overdue state; available_copies never restored",
-            8, "Earlier code only allowed returning status='Issued'; inconsistent date formats", 5,
-            "Fixed in Commit b8ff65c & 2042d94: allow ('Issued','Overdue'), standardized '%Y-%m-%d %H:%M:%S'", 3,
-            "Unified status check, atomic return_date + stock +1, searchable ReturnBookView + Ctrl+F",
-            8, 1, 1, "Verified in test_overdue_and_dashboard_stats",
+            "FMEA-08", "M04 – Book Return", "Overdue / Damaged Return & Status Sync", "TransactionController.return_book / ReturnBookView",
+            "Returning Overdue book fails or Damaged copy returns silently to borrowable stock",
+            "Book stuck in Overdue state or defective copy lent to next patron",
+            8, "Missing Overdue status handling; no return condition check", 5,
+            "Allows ('Issued','Overdue'); condition='Damaged'/'Lost' increments damaged_copies without +1 available", 2,
+            "Atomic return condition workflow + standardized '%Y-%m-%d %H:%M:%S' timestamps",
+            8, 1, 1, "Verified in test_overdue_and_dashboard_stats & test_borrowing_limit_and_damaged_copy_tracking",
         ),
         (
-            "FMEA-09", "M04 – Book Return", "Overdue Borrower Follow-up", "TransactionController.get_overdue_transactions",
-            "Overdue books remain unreturned past due date without automated reminder",
-            "Delayed book circulation; reduced availability for other students",
-            6, "No automated SMTP/SMS reminder engine integrated yet (manual phone check only)", 6,
-            "Automatic check_overdue_transactions() + Tab 4 Overdue Monitor showing phone & due date", 4,
-            "Future Kaizen: Integrate automated SMTP email alerts 2 days prior to due_date",
-            6, 4, 3, "Residual risk logged in docs/generate_documentation.py Future Scope",
+            "FMEA-09", "M04 – Notifications & Alerts", "Overdue Reminder Dispatch", "NotificationService.queue_due_and_overdue_reminders",
+            "Overdue or Ready-reservation alerts never generated for borrowers",
+            "Delayed book circulation; forgotten waitlist pickups",
+            6, "Lack of automated reminder queueing and desk notification visibility", 6,
+            "Automated due-soon/overdue queuing + reservation pickup alerts + Web Notification Bell", 3,
+            "Implemented NotificationService + one-click Bell Queue button + SSE broadcast",
+            6, 2, 2, "Verified in test_bulk_csv_import_export_saas_quotas_and_backup",
         ),
         (
-            "FMEA-10", "M05 – Dashboard & Reports", "Matplotlib Chart Rendering", "views/reports.py (ReportsView)",
-            "Canvas attribute collision or Matplotlib pyplot memory leak on repeated visits",
-            "Blank Reports screen crash or progressive RAM exhaustion",
-            7, "Assigning self._canvas overwrote CTkFrame internal widget; pyplot global state leak", 5,
-            "Fixed in Commits 3ae3d76 & 4e0274d: Figure() directly, self.figure_canvas, <Destroy> cleanup", 3,
-            "Non-interactive Agg backend + explicit widget teardown on view destroy",
-            7, 1, 2, "Verified via ReportsView instantiation & code audit",
+            "FMEA-10", "M05 – Dashboard & Reports", "Chart Rendering & Drill-Down Analytics", "views/reports.py / web DashboardPage",
+            "Matplotlib memory leak on desktop or static unactionable reports",
+            "Desktop RAM exhaustion or slow manual report cross-filtering",
+            7, "Pyplot global state leak on repeated Desktop visits", 5,
+            "Desktop Agg Figure() + <Destroy> teardown; Web Recharts interactive click-to-filter + fpdf2 PDF", 2,
+            "Leak-free Desktop charts + clickable Web drill-down charts & PDF export",
+            7, 1, 1, "Verified via ReportsView instantiation & generate_analytics_pdf()",
         ),
         (
-            "FMEA-11", "M06 – Navigation (Q14)", "View Transitions & Keyboard Shortcuts", "NavigationController / BooksView / MembersView",
-            "Blank screen on clicking Books/Members or TclError on destroyed widgets",
-            "User blocked from accessing core CRUD modules; broken Q14 workflow",
-            9, "CTk 6+ rejects .bind_all() on child widgets; old frame destroyed before new frame built", 6,
-            "Fixed in Commit 4e0274d: root-level bindings in NavigationController + build-before-destroy + recovery UI", 2,
-            "Centralized NavigationController with fallback error screen & Home recovery button",
-            9, 1, 1, "Verified in test_navigation.py (all 6 real views instantiated)",
+            "FMEA-11", "M06 – Navigation (Q14 + Web UX)", "View Transitions, Shortcuts & Command Palette", "NavigationController / web Layout.tsx",
+            "Blank screen on screen switch or high click count across 8+ modules",
+            "User blocked from accessing CRUD modules or slowed during rush hour",
+            9, "Child .bind_all() TclError; multi-click menu traversal", 6,
+            "Desktop root bindings + build-before-destroy + Ctrl+O Ops; Web Ctrl+K Command Palette + SSE live sync", 2,
+            "Zero blank screens across 8 desktop views + 0–2 click workflows on Desktop & Web",
+            9, 1, 1, "Verified in test_navigation.py (all 8 real views instantiated cleanly)",
         ),
         (
-            "FMEA-12", "M07 – Stakeholder Management", "Stakeholder CRUD & Validation", "StakeholderController / StakeholdersView",
+            "FMEA-12", "M07 – Stakeholder Management", "Stakeholder CRUD & Validation", "StakeholderController / StakeholdersPage",
             "Invalid phone/email, broken member_id link, or duplicate record on edit",
             "Corrupted stakeholder directory; inaccurate role statistics",
             6, "Non-numeric contact entry; missing member FK check; insert instead of update", 5,
             "7–15 digit phone check, email regex, member_id existence check, ON DELETE SET NULL FK", 2,
-            "Dedicated _validate_inputs() + live Role Summary Cards + toast feedback banner",
+            "Dedicated validation + live Role Summary Cards + toast feedback banner",
             6, 1, 1, "Verified in tests/test_stakeholders.py (7/7 tests pass)",
         ),
         (
-            "FMEA-13", "M08 – Database & Security", "SQLite Concurrency & Backup", "database/db_connection.py / library.db",
-            "Unclosed SQLite connection leak or accidental local DB loss without RBAC/backup",
-            "Database lock errors or data loss if host disk fails",
-            8, "Early manual connections leaked on exceptions; single local .db file without login/backup", 4,
-            "Fixed in Commit ac9c430: get_db() & execute_query() context managers with rollback/close", 4,
-            "Future Kaizen: Add automated scheduled DB backup & Role-Based Access Control (RBAC)",
-            8, 2, 3, "Context managers verified across all 26 pytest runs; RBAC in Future Scope",
+            "FMEA-13", "M08 – Database & Reliability", "SQLite Concurrency & Online Backup", "database/db_connection.py / utils/qr_backup.py",
+            "Unclosed SQLite connection lock under concurrent API requests or DB loss",
+            "Database lock errors or irreversible data loss on host failure",
+            8, "Concurrent Web + Desktop access without WAL mode or backup mechanism", 5,
+            "SQLite WAL mode + busy_timeout + get_db() rollback/close + online SQLite backup API (.db)", 2,
+            "Implemented WAL mode + on-demand verified SQLite backup utility & Admin UI trigger",
+            8, 1, 2, "Verified across 34 pytest runs & test_bulk_csv_import_export_saas_quotas_and_backup",
+        ),
+        (
+            "FMEA-14", "M09 – Fines & Reservations", "Renewal Bypass & Fine Reconciliation", "FineService / ReservationService / OperationsProView",
+            "Borrower renews a waitlisted book or overdue fine fails to generate/settle receipt",
+            "Waitlisted patrons starved indefinitely; revenue discrepancy without receipts",
+            7, "Missing reservation check during renew; manual unlogged fine waivers", 5,
+            "renew_book blocks when reservation Pending; atomic fine ledger + Admin waiver + RCP- receipts", 2,
+            "Waitlist auto-promotion FIFO + partial pay/waiver RBAC + receipt endpoint",
+            7, 1, 1, "Verified in test_overdue_fine_assessment_payment_and_waiver & test_student_opac_summary...",
+        ),
+        (
+            "FMEA-15", "M10 – Security & Bulk CSV", "Unauthorized Access, Brute Force & CSV Injection", "AuthService / ImportExportService / api/deps.py",
+            "Unauthenticated API use, Staff deleting books, or malicious Excel =formula CSV upload",
+            "Unauthorized catalog destruction, account takeover, or spreadsheet RCE",
+            9, "Open local scripts without JWT/RBAC; unescaped CSV exports", 5,
+            "Bcrypt + PyJWT + 5-attempt lockout + 403 RBAC matrix + CSV dry-run & formula escaping (')", 2,
+            "Full RBAC FastAPI dependencies + audit_logs trail + formula-safe ImportExportService",
+            9, 1, 1, "Verified in test_auth_lockout_and_rbac_api_flow & test_bulk_csv_import_export...",
+        ),
+        (
+            "FMEA-16", "M11 – Multi-Tenant SaaS & OPAC", "Plan Quota Breach, Cross-Branch Leak & Student Privacy", "SaaSService / api/main.py / OpacPortal",
+            "Tenant exceeds subscription book/branch limits or branch filters leak another branch",
+            "Unbilled SaaS over-usage; incorrect branch inventory shown at desk",
+            8, "Missing plan enforcement or un-scoped SQL catalog queries", 4,
+            "SaaSService.check_quota(), branch_id API filtering, email-linked Student OPAC & SSE sync", 2,
+            "Enforced Starter/Standard/Institution/Enterprise quotas + branch scoping + OPAC endpoint",
+            8, 1, 1, "Verified in test_global_search_branch_scoping_and_member_qr & test_student_opac_summary...",
         ),
     ]
 
@@ -754,7 +975,16 @@ def build_fmea_workbook(books, members, txns, stakeholders):
 # ══════════════════════════════════════════════════════════════════════════════
 # 3. HOUSE OF QUALITY (HOQ) EXCEL WORKBOOK
 # ══════════════════════════════════════════════════════════════════════════════
-def build_hoq_workbook(books, members, txns, stakeholders):
+def build_hoq_workbook(data):
+    books = data["books"]
+    members = data["members"]
+    txns = data["txns"]
+    stakeholders = data["stakeholders"]
+    fines = data["fines"]
+    reservations = data["reservations"]
+    institutions = data["institutions"]
+    branches = data["branches"]
+
     out_path = os.path.join(DOCS_DIR, "LMS_House_of_Quality_HOQ.xlsx")
     wb = xlsxwriter.Workbook(out_path)
     fmt = make_formats(wb)
@@ -762,7 +992,7 @@ def build_hoq_workbook(books, members, txns, stakeholders):
     ws = wb.add_worksheet("House of Quality (HOQ)")
     ws.freeze_panes(17, 3)
 
-    ws.merge_range("A1:S1", "Library Management System — House of Quality (QFD Matrix)", fmt["title"])
+    ws.merge_range("A1:S1", "Library Management System (LMS Pro v2.1) — House of Quality (QFD Matrix)", fmt["title"])
     ws.set_row(0, 28)
     ws.merge_range(
         "A2:S2",
@@ -772,33 +1002,32 @@ def build_hoq_workbook(books, members, txns, stakeholders):
     ws.set_row(1, 20)
 
     tech_reqs = [
-        "SQLite Schema & CHECK Constraints",
-        "NavigationController & Recovery UI",
-        "Global Shortcuts (Ctrl+D/B/M/I/R/P/S/F/N)",
-        "Breadcrumbs & Persistent Sidebar",
-        "Live Autocomplete (Member & Book)",
-        "3-Metric Availability & Stockout Lock",
-        "Duplicate & Active-Loan Guards",
-        "Loan Presets & Due Date Engine",
-        "4-Tab Explorer & Quick Return",
-        "Stakeholder Role Directory & Filter",
-        "Dashboard Tiles & Matplotlib Chart",
-        "26-Test pytest Suite (CI Local)",
+        "12-Table SQLite WAL + Soft Archive",
+        "FastAPI v2.1 + JWT/Bcrypt RBAC",
+        "React/TS Web UI + Ctrl+K & SSE",
+        "Desktop 8-View Nav + Ctrl+O/D/B",
+        "TF-IDF Search, ISBN & CSV Import",
+        "Atomic Circulation & Condition Check",
+        "Fines Ledger, Receipts & Waitlist",
+        "Member QR ID & Shelf QR Scanner",
+        "Student OPAC & Reading Recs",
+        "Multi-Tenant SaaS & Branch Quotas",
+        "Drill-Down Charts & PDF Export",
+        "34-Test pytest Verification Gate",
     ]
 
     # Roof correlations (upper triangular pairs among 12 tech_reqs)
     # Row/Col 0..11
     roof_pairs = {
-        (0, 5): "++", (0, 6): "++", (0, 9): "+", (0, 11): "++",
-        (1, 2): "++", (1, 3): "++", (1, 11): "+",
-        (2, 3): "+", (2, 4): "+",
-        (4, 5): "++", (4, 8): "++",
-        (5, 6): "++", (5, 7): "+", (5, 8): "+",
-        (6, 8): "+", (6, 11): "++",
+        (0, 1): "++", (0, 5): "++", (0, 6): "++", (0, 9): "++", (0, 11): "++",
+        (1, 2): "++", (1, 8): "++", (1, 9): "++", (1, 11): "++",
+        (2, 3): "+", (2, 7): "+", (2, 10): "++",
+        (4, 5): "+", (4, 8): "+", (4, 11): "+",
+        (5, 6): "++", (5, 7): "++", (5, 11): "++",
+        (6, 8): "+", (6, 10): "+", (6, 11): "++",
         (7, 8): "+",
-        (9, 10): "+", (9, 11): "+",
-        (10, 11): "+",
-        (2, 8): "-",  # minor shortcut focus vs multi-tab complexity
+        (9, 10): "+", (9, 11): "++",
+        (2, 5): "-",  # SSE real-time UI sync vs transaction lock discipline
     }
 
     # Draw Full 12x12 Roof Correlation Matrix in rows 3..15
@@ -835,7 +1064,11 @@ def build_hoq_workbook(books, members, txns, stakeholders):
                 ws.write(4 + r_i, 3 + c_i, val, roof_neg)
             else:
                 ws.write(4 + r_i, 3 + c_i, "", roof_hdr)
-    ws.merge_range("P3:S15", f"Live Project Benchmark Context\n\nBooks: {len(books)} titles ({sum(b['total_copies'] for b in books)} copies)\nAvailable Copies: {sum(b['available_copies'] for b in books)}\nMembers: {len(members)}\nActive Loans: {sum(1 for t in txns if t['status'] in ('Issued','Overdue'))} ({sum(1 for t in txns if t['status'] == 'Overdue')} Overdue)\nStakeholders: {len(stakeholders)} (7 roles)\nAutomated Tests: 26/26 Passed", fmt["cell"])
+    ws.merge_range(
+        "P3:S15",
+        f"Live LMS Pro v2.1 Benchmark\n\nBooks: {len(books)} titles ({sum(b['total_copies'] for b in books)} copies)\nAvailable: {sum(b['available_copies'] for b in books)} copies\nMembers: {len(members)} | Txns: {len(txns)}\nFines: {len(fines)} | Waitlist: {len(reservations)}\nTenants: {len(institutions)} | Branches: {len(branches)}\nStakeholders: {len(stakeholders)}\nAutomated Tests: 34/34 Passed",
+        fmt["cell"],
+    )
 
     # Main HOQ Header Row (row index 16 -> Excel row 17)
     hdr_r = 16
@@ -846,27 +1079,28 @@ def build_hoq_workbook(books, members, txns, stakeholders):
         ws.write(hdr_r, 3 + idx, f"TR{idx+1}: {tr}", fmt["header_green"])
     ws.write(hdr_r, 15, "Rel Weight %", fmt["header"])
     ws.write(hdr_r, 16, "Baseline LMS (1-5)", fmt["header"])
-    ws.write(hdr_r, 17, "Enhanced LMS (1-5)", fmt["header"])
+    ws.write(hdr_r, 17, "LMS Pro v2.1 (1-5)", fmt["header"])
     ws.write(hdr_r, 18, "Improvement Ratio", fmt["header"])
-    ws.set_row(hdr_r, 54)
+    ws.set_row(hdr_r, 56)
 
     col_widths = [8, 34, 9] + [11] * 12 + [11, 12, 12, 12]
     for c, w in enumerate(col_widths):
         ws.set_column(c, c, w)
 
-    # VOC Rows (10 real customer requirements from Stakeholder matrix)
-    # Each row: (voc_id, desc, imp, [12 weights], baseline_score, enhanced_score)
+    # VOC Rows (12 real customer requirements across Desktop, Web SaaS & OPAC)
     voc_rows = [
-        ("VOC-01", "Search books quickly by title, author, ISBN, or category", 5, [3, 1, 3, 1, 9, 3, 0, 0, 9, 0, 0, 3], 2, 5),
-        ("VOC-02", "View real-time stock availability & prevent out-of-stock issues", 5, [9, 0, 0, 0, 3, 9, 3, 0, 9, 0, 3, 9], 1, 5),
-        ("VOC-03", "Issue books by Member Name & Title without memorizing numeric IDs", 5, [3, 0, 1, 0, 9, 3, 3, 3, 9, 0, 0, 9], 1, 5),
-        ("VOC-04", "Prevent duplicate active loans & orphan member/book deletions", 5, [9, 0, 0, 0, 0, 3, 9, 0, 3, 0, 0, 9], 2, 5),
-        ("VOC-05", "Fast keyboard & click navigation with zero blank screens (TQM Q14)", 5, [0, 9, 9, 9, 1, 0, 0, 0, 3, 1, 3, 9], 1, 5),
-        ("VOC-06", "Easy book returns & instant overdue detection/follow-up", 4, [3, 0, 3, 1, 3, 1, 3, 9, 9, 0, 3, 9], 2, 5),
-        ("VOC-07", "Flexible loan duration presets & transparent due-date preview", 4, [1, 0, 0, 0, 0, 0, 0, 9, 3, 0, 0, 3], 2, 5),
-        ("VOC-08", "Real-time dashboard KPIs & visual analytics without crashes", 4, [3, 3, 3, 3, 0, 3, 0, 0, 0, 1, 9, 3], 2, 5),
-        ("VOC-09", "Track all library stakeholders (Admin, Staff, Faculty, Suppliers)", 4, [9, 1, 3, 3, 0, 0, 1, 0, 0, 9, 1, 9], 1, 5),
-        ("VOC-10", "Reliable local data persistence & verified software quality", 5, [9, 3, 0, 0, 0, 3, 3, 0, 0, 3, 1, 9], 2, 5),
+        ("VOC-01", "Search books quickly with typo tolerance, ISBN lookup & CSV import", 5, [3, 3, 9, 1, 9, 0, 0, 3, 3, 0, 0, 9], 2, 5),
+        ("VOC-02", "View real-time stock, prevent stockouts & enforce tier borrowing limits", 5, [9, 3, 3, 1, 0, 9, 1, 3, 3, 3, 3, 9], 1, 5),
+        ("VOC-03", "Issue & return rapidly via autocomplete, QR/barcodes & condition inspect", 5, [3, 3, 9, 3, 1, 9, 3, 9, 0, 1, 0, 9], 1, 5),
+        ("VOC-04", "Prevent duplicate loans & historical FK crashes on soft-archived records", 5, [9, 1, 0, 0, 0, 9, 1, 0, 0, 0, 0, 9], 2, 5),
+        ("VOC-05", "Sleek Web SaaS UI (Ctrl+K, SSE) & crash-free Desktop (Ctrl+O, 8 views)", 5, [0, 3, 9, 9, 1, 0, 1, 1, 3, 3, 3, 9], 1, 5),
+        ("VOC-06", "Automated overdue/damaged fines, partial payments, waivers & receipts", 4, [9, 3, 3, 3, 0, 9, 9, 0, 3, 0, 3, 9], 1, 5),
+        ("VOC-07", "Waitlist reservations blocking renewal with FIFO auto-promotion alerts", 4, [9, 3, 3, 3, 0, 9, 9, 0, 3, 0, 0, 9], 1, 5),
+        ("VOC-08", "Interactive drill-down charts, PDF analytics & leak-free Desktop charts", 4, [3, 3, 9, 3, 0, 0, 3, 0, 0, 1, 9, 3], 2, 5),
+        ("VOC-09", "Role-based security (Bcrypt/JWT), audit trails & online DB backups", 5, [9, 9, 3, 3, 1, 3, 3, 0, 0, 9, 0, 9], 1, 5),
+        ("VOC-10", "Patron OPAC self-service, digital QR ID cards & reading recommendations", 4, [3, 9, 9, 0, 9, 0, 3, 9, 9, 1, 0, 9], 1, 5),
+        ("VOC-11", "Multi-tenant SaaS plans, quota enforcement & branch-isolated workspaces", 4, [9, 9, 9, 0, 0, 3, 0, 0, 0, 9, 3, 9], 1, 5),
+        ("VOC-12", "Track all library stakeholders (Admins, Faculty, Staff, Suppliers)", 4, [9, 3, 3, 3, 0, 0, 0, 0, 0, 3, 1, 9], 2, 5),
     ]
 
     first_voc_row_idx = hdr_r + 1
@@ -908,9 +1142,9 @@ def build_hoq_workbook(books, members, txns, stakeholders):
 
     directions = ["● Target", "▲ Max", "▲ Max", "▲ Max", "▲ Max", "● Target", "▲ Max", "● Target", "▲ Max", "▲ Max", "▲ Max", "▲ Max"]
     targets = [
-        "100% FK & CHECK", "0 blank screens", "9 shortcuts", "100% views",
-        "<1s live match", "0 stockouts", "0 dup loans", "7/14/21/30d",
-        "4 tabs + return", "7 roles tracked", "0 mem leaks", "26/26 pass",
+        "12 tables WAL", "6 RBAC roles", "Ctrl+K & SSE", "8 views + Ctrl+O",
+        "TF-IDF & CSV", "0 stockouts", "Waitlist & Fines", "QR ID & Scan",
+        "Auto-linked OPAC", "4 SaaS Tiers", "Charts & PDF", "34/34 pass",
     ]
 
     for c_i in range(12):
@@ -968,10 +1202,10 @@ def build_hoq_workbook(books, members, txns, stakeholders):
 
 
 def main():
-    books, members, txns, stakeholders = fetch_live_db_data()
-    p1 = build_stakeholder_workbook(books, members, txns, stakeholders)
-    p2 = build_fmea_workbook(books, members, txns, stakeholders)
-    p3 = build_hoq_workbook(books, members, txns, stakeholders)
+    data = fetch_live_db_data()
+    p1 = build_stakeholder_workbook(data)
+    p2 = build_fmea_workbook(data)
+    p3 = build_hoq_workbook(data)
     print("Generated Excel deliverables:")
     for p in (p1, p2, p3):
         print(" -", p)

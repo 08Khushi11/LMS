@@ -1,7 +1,7 @@
 # Library Management System — LMS Pro SaaS Edition
 ## Enterprise & Academic Library Operations Platform
 
-A commercial-ready, multi-tenant Library Management System offering both a **FastAPI + Responsive React Web SaaS Portal** and an upgraded **CustomTkinter Desktop Client**, powered by SQLite (WAL mode) / PostgreSQL-ready schema and verified by an automated `pytest` suite.
+A commercial-ready, multi-tenant Library Management System offering both a **FastAPI + Responsive React/TypeScript/Tailwind v4 Web SaaS Portal** and an upgraded **8-View CustomTkinter Desktop Client**, powered by a 12-table SQLite (WAL mode) database and verified by a `34/34` passing `pytest` suite.
 
 ### Features
 - **Authentication & RBAC:** Bcrypt password hashing, JWT authentication, account lockout protection, and role permissions (`SuperAdmin`, `Admin`, `Librarian`, `Staff`, `Faculty`, `Student`).
@@ -11,7 +11,7 @@ A commercial-ready, multi-tenant Library Management System offering both a **Fas
 - **Fines, Reservations & Notifications:** Automatic overdue/damage/lost fine assessment, partial/full payment & waiver ledger, waitlist queue with automatic pickup promotion, and due-soon/overdue reminder queuing.
 - **Stakeholder Management:** Track Admins, Librarians, Students, Faculty, Library Staff, Suppliers, and Auditors with role filters and member linking.
 - **SaaS Multi-Tenancy & Security:** Institutions, subscription plans (`Starter`, `Standard`, `Institution`, `Enterprise`), plan quota enforcement, multi-branch support, immutable `audit_logs`, and online database backup.
-- **TQM Q14 Navigation:** Breadcrumbs, persistent sidebar, Light/Dark theme toggle, dashboard stat/action tiles, and global shortcuts (`Ctrl+D/B/M/I/R/P/S/O/F/N`, `Esc`).
+- **TQM Q14 & Sleek Industrial UX:** Desktop breadcrumbs, 8-view sidebar, Light/Dark theme toggle, and shortcuts (`Ctrl+D/B/M/I/R/P/S/O/F/N`, `Esc`); Web `Ctrl+K` Command Palette, Branch Switcher, Notification Bell, OPAC Preview, Camera QR Scanner, Drill-down Analytics, and SSE real-time updates.
 
 ### How to Run
 1. Install Python dependencies:
@@ -40,7 +40,12 @@ Run the full automated test suite:
 python -m pytest tests/ -v
 ```
 
-### Review 3 & 4 TQM Deliverables (`docs/`)
+### Documentation & Review 3 & 4 TQM Deliverables (`docs/`)
+- [Software Requirements Specification (SRS)](docs/SRS.md)
+- [User Manual](docs/USER_MANUAL.md)
+- [Test Cases (`TC-01`–`TC-30`)](docs/TEST_CASES.md)
+- [TQM Q14 Navigation Quality Report](docs/TQM_Q14_REPORT.md)
+- `docs/LMS_TQM_Project_Report_Enhanced_Book_Issue.docx`
 - `docs/LMS_Stakeholder_Register_and_Traceability.xlsx`
 - `docs/LMS_FMEA_Analysis.xlsx`
 - `docs/LMS_House_of_Quality_HOQ.xlsx`
