@@ -53,3 +53,9 @@ web/dist/
 *.swo
 .DS_Store
 Thumbs.db
+~$*
+
+# Presentation / Office temporary build artifacts
+.presentation-build/
+docs/.presentation-build/
+*.validation.json
