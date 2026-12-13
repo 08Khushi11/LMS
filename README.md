@@ -46,7 +46,10 @@ python -m pytest tests/ -v
 - [Test Cases (`TC-01`–`TC-30`)](docs/TEST_CASES.md)
 - [TQM Q14 Navigation Quality Report](docs/TQM_Q14_REPORT.md)
 - `docs/LMS_TQM_Project_Report_Enhanced_Book_Issue.docx`
-- `docs/LMS_Stakeholder_Register_and_Traceability.xlsx`
-- `docs/LMS_FMEA_Analysis.xlsx`
-- `docs/LMS_House_of_Quality_HOQ.xlsx`
+- [TQM Project Presentation](docs/LMS_TQM_Presentation.pptx) — VOC, response flow, SIPOC, SRS/login, HOQ, Pareto, FMEA/RPN, PDCA and quality responsibilities
+- [Stakeholder Register and VOC Traceability](docs/LMS_Stakeholder_Register_and_Traceability.xlsx)
+- [FMEA Analysis](docs/LMS_FMEA_Analysis.xlsx) — 17 module/process failure modes with formula-based initial and revised RPNs
+- [House of Quality](docs/LMS_House_of_Quality_HOQ.xlsx)
+- Presentation source: `docs/build_tqm_presentation.mjs`
+- Excel workbook generator: `docs/generate_tqm_excel_sheets.py`
 
