@@ -871,6 +871,15 @@ def build_fmea_workbook(data):
             "Enforced Starter/Standard/Institution/Enterprise quotas + branch scoping + OPAC endpoint",
             8, 1, 1, "Verified in test_global_search_branch_scoping_and_member_qr & test_student_opac_summary...",
         ),
+        (
+            "FMEA-17", "M10 – Authentication & Identity", "Login, Token Validation & Role Authorization", "AuthService / api/main.py / api/deps.py",
+            "Valid user is locked out or unauthorized user receives a token / protected access",
+            "Patron service denial, account takeover, or exposure of another role's data",
+            10, "Weak signing secret, token validation gap, missing route dependency, or lockout misconfiguration", 4,
+            "Bcrypt password verification + JWT bearer validation + 5-attempt lockout + six-role RBAC + audit trail", 3,
+            "Verify valid/invalid login, lockout boundary, token expiry, unauthorized requests, role matrix, branch scope, and secret rotation",
+            10, 1, 2, "Auth lockout / RBAC API coverage is documented; production secret rotation and expiry configuration require deployment review",
+        ),
     ]
 
     for idx, item in enumerate(fmea_rows):
