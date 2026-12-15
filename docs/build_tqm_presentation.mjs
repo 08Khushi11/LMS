@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const skillDir = 'C:/Users/kt06/.codex/plugins/cache/openai-primary-runtime/presentations/26.1214.11506/skills/presentations';
@@ -17,7 +18,7 @@ const FONT = 'Arial';
 function rect(s,x,y,w,h,fill,rad=false,line='none') { return s.shapes.add({geometry:rad?'roundRect':'rect',position:{left:x,top:y,width:w,height:h},fill,line:{style:'solid',fill:line,width:line==='none'?0:1}}); }
 function txt(s,text,x,y,w,h,size=18,color=C.ink,bold=false,opts={}) {
   const sh=s.shapes.add({name:opts.name||undefined,geometry:'textbox',position:{left:x,top:y,width:w,height:h},fill:opts.fill||'none',line:{style:'solid',fill:'none',width:0}});
-  sh.text=text; sh.text.style={fontFamily:FONT,fontSize:`${size}pt`,color,bold,verticalAlignment:'middle',wrap:true,marginLeft:opts.pad??0,marginRight:opts.pad??0,marginTop:opts.pad??0,marginBottom:opts.pad??0,alignment:opts.align||'left'}; return sh;
+  sh.text=text; sh.text.style={fontFamily:FONT,fontSize:`${size}pt`,color,bold,verticalAlignment:opts.valign||'middle',wrap:true,marginLeft:opts.pad??0,marginRight:opts.pad??0,marginTop:opts.pad??0,marginBottom:opts.pad??0,alignment:opts.align||'left'}; return sh;
 }
 function base(title, kicker='LMS PRO  /  TOTAL QUALITY MANAGEMENT') {
   const s=ppt.slides.add(); s.background.fill=C.white; rect(s,0,0,14,720,C.teal); txt(s,kicker,64,27,850,22,10,C.teal,true); txt(s,title,64,63,1150,50,29,C.navy,true,{name:'Title'}); rect(s,64,126,1150,2,C.line); txt(s,'Library Management System  |  Quality system design',64,682,900,20,10,C.muted); txt(s,String(ppt.slides.items.length).padStart(2,'0'),1160,680,54,22,11,C.muted,true,{align:'right'}); return s;
@@ -25,6 +26,17 @@ function base(title, kicker='LMS PRO  /  TOTAL QUALITY MANAGEMENT') {
 function panel(s,x,y,w,h,title,body,accent=C.teal,size=17) { rect(s,x,y,w,h,C.pale,true); rect(s,x,y,7,h,accent,true); txt(s,title,x+22,y+15,w-44,27,16,C.navy,true); txt(s,body,x+22,y+49,w-44,h-60,size,C.ink,false); }
 function step(s,x,y,w,n,title,body) { rect(s,x,y,w,150,C.pale,true); rect(s,x+18,y+17,36,36,C.teal,true); txt(s,String(n),x+18,y+17,36,36,16,C.white,true,{align:'center'}); txt(s,title,x+66,y+18,w-82,32,17,C.navy,true); txt(s,body,x+20,y+66,w-40,70,15,C.muted); }
 function notes(s,text){s.speakerNotes.text=text;}
+function appendixBase(title, source) { return base(title, `WORKBOOK APPENDIX  /  ${source}`); }
+function dataCard(s,x,y,w,h,title,body,size=10.5) {
+  rect(s,x,y,w,h,C.pale,true,C.line); rect(s,x,y,6,h,C.teal,true);
+  txt(s,title,x+18,y+9,w-36,25,13,C.navy,true);
+  txt(s,body,x+18,y+39,w-36,h-47,size,C.ink,false,{valign:'top'});
+}
+function appendixTable(s,x,y,headers,rows,widths,rowH=30,font=9) {
+  const hh=34; let xx=x;
+  for(let c=0;c<headers.length;c++){const cw=widths[c];rect(s,xx,y,cw,hh,C.navy2,false,C.white);txt(s,headers[c],xx+3,y+2,cw-6,hh-4,9.5,C.white,true,{align:'center',pad:1});xx+=cw;}
+  rows.forEach((row,ri)=>{let cx=x;const yy=y+hh+ri*rowH;for(let c=0;c<headers.length;c++){const cw=widths[c];rect(s,cx,yy,cw,rowH,ri%2?C.pale:'#F8FAFC',false,C.line);const v=row[c]===null||row[c]===undefined?'':String(row[c]);txt(s,v,cx+3,yy+2,cw-6,rowH-4,font,C.ink,false,{pad:1,valign:'middle'});cx+=cw;}});
+}
 
 // Cover: a library operations line drawing built with editable shapes.
 {
@@ -170,6 +182,124 @@ function notes(s,text){s.speakerNotes.text=text;}
  notes(s,'Use these next steps to move from a documented design to measured operational quality. The Excel files provide editable traceability, risk and QFD detail. Confirm version control and repository state before presenting externally.');
 }
 
+// Read the three source workbooks and append their worksheets as detailed PPT tables/cards.
+const pythonExe='C:/Program Files/WindowsApps/OpenAI.CodexPrimaryRuntime.v26-1214-906-0_26.1214.906.0_x64__3k8sg7r9htsxt/dependencies/python/python.exe';
+execFileSync(pythonExe,[path.join(root,'docs','export_workbooks_to_json.py')],{cwd:root,env:{...process.env,PYTHONIOENCODING:'utf-8'},stdio:'inherit'});
+const workbookData=JSON.parse(await fs.readFile(path.join(buildDir,'workbook_appendix_data.json'),'utf8'));
+const st=workbookData.stakeholder, pj=st.project, fm=workbookData.fmea, hq=workbookData.hoq;
+{
+ const s=appendixBase('Workbook appendix: all three Excel workbooks','APPENDIX INDEX');
+ panel(s,68,163,350,213,'Stakeholder & traceability','Stakeholder VOC matrix\nLive stakeholder register\nRole distribution summary\nBooks, circulation, members, fines, reservations, SaaS tenants, branches and dashboard KPIs',C.teal,14);
+ panel(s,465,163,350,213,'FMEA analysis','17 module/process risks\nSeverity, occurrence, detection and formula-derived RPN\nControls, actions, evidence\nInitial vs revised RPN summary',C.orange,14);
+ panel(s,862,163,350,213,'House of Quality','12×12 correlation roof\n12 stakeholder WHATs against 12 technical HOWs\nImportance, relative weights, rank, direction and targets\nPriorities table and chart data',C.blue,14);
+ rect(s,68,423,1144,120,C.mint,true);txt(s,'Source files',88,440,180,26,15,C.navy,true);txt(s,'Stakeholder Register & Traceability.xlsx  |  FMEA Analysis.xlsx  |  House of Quality HOQ.xlsx',272,437,900,31,15,C.ink);txt(s,'The appendix carries the worksheet content into PowerPoint tables/cards. Derived Excel formulas are shown with their evaluated values; the source workbooks remain the editable calculation files.',88,481,1090,45,13,C.muted);
+ notes(s,'Appendix values are loaded from the three Excel source workbooks at build time. Workbook names and worksheet scope are listed here. Numeric formula results are recomputed from the workbook inputs for display; use the XLSX files for editable formulas and full workbook interactions.');
+}
+for(let i=0;i<st.voc.length;i+=2){
+ const s=appendixBase(`Stakeholder VOC matrix · entries ${i+1}–${Math.min(i+2,st.voc.length)}`,'STAKEHOLDER REGISTER & TRACEABILITY');
+ for(let j=0;j<2&&i+j<st.voc.length;j++){
+  const r=st.voc[i+j];
+  const body=`VOC: ${r[2]}\nProcess: ${r[3]}\nFunctionality: ${r[5]}\nRequirement: ${r[7]}\nData / component: ${r[8]}\nQuality control: ${r[9]}\nMeasure: ${r[10]}`;
+  dataCard(s,68,150+j*250,1144,235,`${r[0]} · ${r[1]} · ${r[4]} · Role: ${r[6]}`,body,10.5);
+ }
+ notes(s,'Source: LMS_Stakeholder_Register_and_Traceability.xlsx / Stakeholder VOC Matrix. Each card preserves all columns for its source row: stakeholder, voice, process, allocated module, functionality, software role, requirement, data component, quality control and quality measure.');
+}
+{
+ const s=appendixBase('Live stakeholder register · source records','STAKEHOLDER REGISTER & TRACEABILITY');
+ appendixTable(s,68,150,['ID','Full name','Role / type','Email','Contact','Address','Linked member','Registration date'],st.register.map(r=>r.slice(0,8).map(v=>v??'')),[44,150,96,218,120,206,156,154],37,8.5);
+ txt(s,'Contact and registration fields reproduced from the live register.',68,618,1125,31,12,C.muted);
+ notes(s,'Source: LMS_Stakeholder_Register_and_Traceability.xlsx / Live Stakeholder Register. This slide reproduces the register fields except Notes, which appears in the following appendix slide.');
+}
+{
+ const s=appendixBase('Stakeholder register · notes field','STAKEHOLDER REGISTER & TRACEABILITY');
+ appendixTable(s,68,151,['ID','Full name','Notes'],st.register.map(r=>[r[0],r[1],r[8]??'']),[60,230,854],42,9.5);
+ notes(s,'Source: LMS_Stakeholder_Register_and_Traceability.xlsx / Live Stakeholder Register, Notes column.');
+}
+{
+ const s=appendixBase('Role distribution · formula results','STAKEHOLDER REGISTER & TRACEABILITY');
+ const roleRows=st.role_summary.map(r=>[r[0],r[1],`${(r[2]*100).toFixed(1)}%`]);
+ appendixTable(s,180,171,['Stakeholder role','Count','Share'],roleRows,[400,180,180],48,13);
+ const total=st.register.length;txt(s,`Total live stakeholder records: ${total}`,180,574,760,36,18,C.navy,true);
+ txt(s,'Counts and shares are recalculated from the 11 register rows in the source workbook. The workbook contains COUNTIF and SUM formulas for this summary.',180,622,900,31,12,C.muted);
+ notes(s,'Source: LMS_Stakeholder_Register_and_Traceability.xlsx / Live Stakeholder Register. Role counts and shares are recalculated from the listed records for display. The original formulas remain in the XLSX.');
+}
+{
+ const s=appendixBase('Live project data · book catalog','STAKEHOLDER REGISTER & TRACEABILITY');
+ appendixTable(s,68,151,['ID','ISBN','Title','Author','Category','Publisher','Total','Available'],pj.books,[42,126,278,155,139,180,72,86],32,8.5);
+ const total=pj.books.reduce((a,r)=>a+Number(r[6]||0),0),avail=pj.books.reduce((a,r)=>a+Number(r[7]||0),0);
+ txt(s,`${pj.books.length} titles · ${total} physical copies · ${avail} available`,68,612,850,28,13,C.navy,true);
+ notes(s,'Source: LMS_Stakeholder_Register_and_Traceability.xlsx / Live Project Data, books catalog. Totals are recomputed from the rows shown.');
+}
+{
+ const s=appendixBase('Live project data · circulation transactions','STAKEHOLDER REGISTER & TRACEABILITY');
+ appendixTable(s,68,153,['Txn','Book title','ISBN','Member','Issue date','Due date','Return date','Status'],pj.transactions,[45,276,125,165,105,105,105,105],41,8.5);
+ notes(s,'Source: LMS_Stakeholder_Register_and_Traceability.xlsx / Live Project Data, circulation transactions.');
+}
+{
+ const s=appendixBase('Live project data · members and dashboard KPIs','STAKEHOLDER REGISTER & TRACEABILITY');
+ txt(s,'Registered members',68,151,500,28,16,C.navy,true);txt(s,'Dashboard KPIs',842,151,350,28,16,C.navy,true);
+ appendixTable(s,68,185,['ID','Name','Email','Phone','Address','Registered'],pj.members,[42,132,190,120,194,95],40,8.5);
+ appendixTable(s,842,185,['Metric','Value'],pj.kpis,[274,88],40,9);
+ notes(s,'Source: LMS_Stakeholder_Register_and_Traceability.xlsx / Live Project Data, Registered Members and Live Dashboard KPIs. KPI formulas are evaluated from the project data for display.');
+}
+{
+ const s=appendixBase('Live project data · fines, reservations, SaaS and branches','STAKEHOLDER REGISTER & TRACEABILITY');
+ txt(s,'Fines ledger',68,151,520,22,14,C.navy,true);appendixTable(s,68,178,['ID','Member','Amount','Paid','Reason','Status','Created'],pj.fines,[34,110,62,58,105,62,120],33,8);
+ txt(s,'Reservations',655,151,520,22,14,C.navy,true);appendixTable(s,655,178,['ID','Book','Member','Status','Reserved'],pj.reservations,[36,174,112,70,115],33,8);
+ txt(s,'SaaS institutions',68,351,520,22,14,C.navy,true);appendixTable(s,68,378,['ID','Institution','Tier','Status','Books','Members','Branches'],pj.institutions,[34,160,78,65,72,78,72],36,7.5);
+ txt(s,'Active branches',655,351,520,22,14,C.navy,true);appendixTable(s,655,378,['ID','Institution','Branch','Code'],pj.branches,[34,150,187,90],36,8);
+ notes(s,'Source: LMS_Stakeholder_Register_and_Traceability.xlsx / Live Project Data, Fines Ledger, Reservations Waitlist, SaaS Institutions and Active Library Branches.');
+}
+function rpnLevel(n){return n>=150?'Critical':n>=100?'High':n>=50?'Medium':'Low';}
+function fmeaBody(item){const v=item.values;return `Component: ${v[3]}\nFailure mode: ${v[4]}\nEffect: ${v[5]}\nCause: ${v[7]}\nCurrent control: ${v[9]}\nInitial ratings: S=${v[6]} · O=${v[8]} · D=${v[10]} · RPN=${item.rpn} (${rpnLevel(item.rpn)})\nRecommended action: ${v[13]}\nPost-action: S=${v[14]} · O=${v[15]} · D=${v[16]} · RPN=${item.revised_rpn} · reduction ${(item.reduction*100).toFixed(1)}%\nEvidence: ${v[19]}`;}
+for(let i=0;i<fm.rows.length;i+=2){
+ const s=appendixBase(`FMEA register · risks ${i+1}–${Math.min(i+2,fm.rows.length)}`,'FMEA ANALYSIS');
+ for(let j=0;j<2&&i+j<fm.rows.length;j++){const item=fm.rows[i+j],v=item.values;dataCard(s,68,150+j*250,1144,235,`${v[0]} · ${v[1]} · ${v[2]} · ${rpnLevel(item.rpn)} risk`,fmeaBody(item),10);}
+ notes(s,'Source: LMS_FMEA_Analysis.xlsx / FMEA Register. Every card contains the source row’s module, process, code component, failure mode, effect, cause, current control, S/O/D ratings, initial RPN and level, recommended action, revised S/O/D ratings, revised RPN, reduction and evidence. RPNs are recomputed as S×O×D.');
+}
+for(let i=0;i<fm.rows.length;i+=9){
+ const s=appendixBase(`FMEA summary · rows ${i+1}–${Math.min(i+9,fm.rows.length)}`,'FMEA ANALYSIS');
+ const chunk=fm.rows.slice(i,i+9).map(item=>{const v=item.values;return [v[0],v[1],v[4],item.rpn,item.revised_rpn,`${(item.reduction*100).toFixed(1)}%`];});
+ appendixTable(s,68,156,['FMEA ID','Module','Failure mode','Initial RPN','Revised RPN','Reduction'],chunk,[82,185,505,100,100,115],47,8.5);
+ notes(s,'Source: LMS_FMEA_Analysis.xlsx / FMEA Summary & Chart. Initial and revised RPN and reduction values are recalculated from each FMEA Register row for display; the workbook retains formulas and the comparison chart.');
+}
+{
+ const s=appendixBase('House of Quality · technical correlation roof','HOUSE OF QUALITY');
+ const hdr=['Technical req.',...Array.from({length:12},(_,i)=>`TR${i+1}`)];
+ const rows=hq.roof.map(r=>r.map(v=>v||'–'));
+ appendixTable(s,68,158,hdr,rows,[105,...Array(12).fill(84)],31,9.5);
+ txt(s,'Roof symbols: ++ strong positive  ·  + positive  ·  − trade-off  ·  ■ self',68,595,1100,28,14,C.navy,true);
+ notes(s,'Source: LMS_House_of_Quality_HOQ.xlsx / House of Quality (HOQ), QFD correlation roof. Blank cells in the source roof are shown as dashes.');
+}
+for(let i=0;i<hq.vocs.length;i+=4){
+ const s=appendixBase(`House of Quality · customer WHATs ${i+1}–${Math.min(i+4,hq.vocs.length)}`,'HOUSE OF QUALITY');
+ hq.vocs.slice(i,i+4).forEach((v,j)=>{
+   const vector=v.relationships.map((n,k)=>`TR${k+1}:${n||'–'}`).join('  ');
+   const body=`Need: ${v.need}\nImportance ${v.importance}/5 · Relationships (9 strong, 3 moderate, 1 weak, – none): ${vector}\nRelative weight ${(v.relative_weight*100).toFixed(1)}% · baseline ${v.baseline}/5 · LMS Pro ${v.current}/5 · improvement ratio ${v.improvement.toFixed(2)}×`;
+   dataCard(s,68,151+j*126,1144,116,`${v.id} · importance ${v.importance}/5`,body,10.5);
+ });
+ notes(s,'Source: LMS_House_of_Quality_HOQ.xlsx / House of Quality (HOQ), VOC rows. This appendix reproduces each WHAT, importance, all 12 relationship weights, relative weight, baseline score, LMS Pro score and improvement ratio. Formula values are recalculated for display.');
+}
+{
+ const s=appendixBase('House of Quality · technical assessment','HOUSE OF QUALITY');
+ const rows=hq.priorities.map(p=>[p.code,p.requirement,p.absolute,`${(p.relative*100).toFixed(1)}%`,p.rank,p.direction,p.target]);
+ appendixTable(s,68,155,['TR','Technical requirement','Absolute importance','Relative weight','Rank','Direction','Target'],rows,[55,354,125,115,60,105,260],34,8.5);
+ notes(s,'Source: LMS_House_of_Quality_HOQ.xlsx / House of Quality (HOQ), technical assessment rows. Absolute importance is the SUMPRODUCT of VOC importance and relationship weights; relative weights and ranks are recalculated from those totals.');
+}
+{
+ const s=appendixBase('HOQ priorities tab · ranked technical requirements','HOUSE OF QUALITY');
+ const rows=hq.priorities.map(p=>[p.code,p.requirement,p.absolute,`${(p.relative*100).toFixed(1)}%`,p.rank,p.target]);
+ appendixTable(s,68,151,['TR','Technical requirement (HOW)','Absolute importance','Relative weight','Rank','Target'],rows,[55,400,140,135,70,275],34,8.5);
+ notes(s,'Source: LMS_House_of_Quality_HOQ.xlsx / HOQ Priorities & Chart. This table represents the second worksheet, including the formula-linked importance, relative weight, rank and verified target values.');
+}
+{
+ const s=appendixBase('HOQ priorities tab · technical importance chart','HOUSE OF QUALITY');
+ const sorted=[...hq.priorities].sort((a,b)=>a.rank-b.rank);const max=Math.max(...sorted.map(p=>p.absolute),1);
+ sorted.forEach((p,i)=>{const y=155+i*39;txt(s,`${p.code} · ${p.requirement}`,68,y,440,25,11.5,C.ink,true);rect(s,516,y+3,Math.max(10,610*p.absolute/max),18,i.rank<=3?C.teal:C.blue,true);txt(s,String(p.absolute),1144,y,60,25,10,C.navy,true,{align:'right'});});
+ txt(s,'Absolute importance = Σ (VOC importance × relationship weight) across 12 WHATs. Rank 1 is the highest technical priority.',68,638,1125,27,13,C.muted);
+ notes(s,'Source: LMS_House_of_Quality_HOQ.xlsx / HOQ Priorities & Chart. Bars plot the absolute importance values used by the source chart. Values are computed from the HOQ matrix and importance ratings.');
+}
+
 const { finalizePresentation } = await import(pathToFileURL(path.join(skillDir,'container_tools/artifact_tool_utils.mjs')).href);
 const candidatePath=path.join(buildDir,'LMS_TQM_Presentation_candidate.pptx');
 await (await PresentationFile.exportPptx(ppt)).save(candidatePath);
@@ -179,7 +309,7 @@ const result=await finalizePresentation({
   integrityValidatorPath:path.join(skillDir,'container_tools/inspect_presentation_package_integrity.py'),
   layoutValidatorPath:path.join(skillDir,'container_tools/inspect_presentation_layout_geometry.py'),
   layoutArgs:['--expected-slide-size-emu','12192000,6858000'],
-  requestedContentSlideCount:15,
+  requestedContentSlideCount:ppt.slides.items.length-1,
   requiredNativeTableOwnerSlides:[],requiredNativeChartOwnerSlides:[],
   fontPolicy:{basis:'design',families:[FONT]},verifyArtifactToolImport:true,
   receiptPath:path.join(root,'LMS_TQM_Presentation.validation.json')
