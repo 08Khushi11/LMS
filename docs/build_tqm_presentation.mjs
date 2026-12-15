@@ -44,7 +44,9 @@ function appendixTable(s,x,y,headers,rows,widths,rowH=30,font=9) {
  txt(s,'QUALITY MANAGEMENT  /  PROJECT PRESENTATION',74,72,760,25,12,'#77C9BE',true);
  txt(s,'Library Management\nSystem',74,147,650,150,40,C.white,true);
  txt(s,'LMS Pro SaaS Edition  |  TQM, customer voice and risk controls',78,325,680,62,19,'#D6E3ED');
- txt(s,'SRS  ·  SIPOC  ·  VOC  ·  HOQ  ·  FMEA  ·  PDCA',78,430,700,28,15,'#77C9BE',true);
+ txt(s,'Presented by: KHUSHBU TEWARI',78,394,680,28,15,'#B7C7D5',true);
+ txt(s,'Enrollment no.: 2410303002',78,426,680,28,15,'#B7C7D5',true);
+ txt(s,'SRS  ·  SIPOC  ·  VOC  ·  HOQ  ·  FMEA  ·  PDCA',78,466,700,28,15,'#77C9BE',true);
  // Abstract editable book stack and service path.
  rect(s,850,158,280,365,C.navy2,true); rect(s,882,193,210,70,C.teal,true); rect(s,882,280,210,70,C.blue,true); rect(s,882,367,210,70,C.orange,true);
  txt(s,'DISCOVER',896,208,180,34,16,C.white,true,{align:'center'}); txt(s,'DESIGN',896,295,180,34,16,C.white,true,{align:'center'}); txt(s,'IMPROVE',896,382,180,34,16,C.navy,true,{align:'center'});
